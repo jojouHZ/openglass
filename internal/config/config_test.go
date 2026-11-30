@@ -4,6 +4,7 @@
 package config
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -94,5 +95,21 @@ func TestDemoOTPFor(t *testing.T) {
 	}
 	if (&Config{}).DemoOTPFor("a@b.co", "123456") {
 		t.Fatal("zero config must never accept a demo code")
+	}
+}
+
+func TestParseTrustedProxies(t *testing.T) {
+	got, err := ParseTrustedProxies(" 10.0.0.0/8, 192.0.2.7 ,::1 ")
+	if err != nil || len(got) != 3 {
+		t.Fatalf("want 3 networks, got %v err=%v", got, err)
+	}
+	if !got[1].Contains(net.ParseIP("192.0.2.7")) || got[1].Contains(net.ParseIP("192.0.2.8")) {
+		t.Fatal("a bare IP must become a single-host network")
+	}
+	if none, err := ParseTrustedProxies(""); err != nil || len(none) != 0 {
+		t.Fatalf("empty means trust none, got %v err=%v", none, err)
+	}
+	if _, err := ParseTrustedProxies("not-an-ip"); err == nil {
+		t.Fatal("garbage must be rejected at start-up")
 	}
 }

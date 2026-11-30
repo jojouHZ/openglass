@@ -69,6 +69,8 @@ export interface OtpRequestBody {
   inviteCode?: string;
 }
 export interface OtpRequestResult {
+  /** Opaque id of this login challenge — sent back to verifyOtp. */
+  challengeId: string;
   otpExpiresInS: number;
   resendAvailableInS: number;
 }
@@ -134,6 +136,7 @@ export interface ApiClient {
     requestOtp(body: OtpRequestBody): Promise<OtpRequestResult>;
     verifyOtp(body: {
       email: string;
+      challengeId: string;
       code: string;
       deviceName: string;
     }): Promise<VerifyOtpResult>;

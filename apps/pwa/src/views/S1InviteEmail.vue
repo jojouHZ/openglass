@@ -35,6 +35,8 @@ async function submit() {
       invite_required: "This email is new — an invite code is required",
       invite_invalid: "Invite code is not valid",
       validation_failed: "Enter a valid email address",
+      otp_busy: "Too many codes are pending for this address — try again in a few minutes",
+      otp_cooldown: "A code was just sent — wait a minute before asking again",
     });
   } finally {
     loading.value = false;

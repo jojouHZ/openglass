@@ -1119,6 +1119,8 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description Opaque id of this login challenge; send it to `verifyOtp`. */
+                        challengeId: string;
                         /** @example 600 */
                         otpExpiresInS: number;
                         /** @example 60 */
@@ -1174,6 +1176,8 @@ export interface operations {
                 "application/json": {
                     /** Format: email */
                     email: string;
+                    /** @description The `challengeId` returned by `requestOtp`. */
+                    challengeId: string;
                     code: string;
                     /** @example Pixel 8 — Chrome PWA */
                     deviceName: string;

@@ -13,7 +13,9 @@ otherwise.
   invites create` (see Operator surface); there is no open
   registration. A new email without an invite gets `invite_required`.
 - **OTP safety**: codes are Argon2id-hashed at rest, attempt-limited and
-  resend-cooldowned server-side.
+  resend-cooldowned server-side. Each request opens its own challenge (the
+  id goes only to the requester), so a stranger who knows an address cannot
+  overwrite, cool down or burn the code its owner was sent.
 - **Sessions**: JWT access + opaque refresh pair per device. Refresh
   rotates on use; the server stores only sha256(refresh). Per-device
   session list with revoke and logout — revocation kills REST access

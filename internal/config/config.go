@@ -7,6 +7,7 @@ package config
 import (
 	"crypto/subtle"
 	"fmt"
+	"net"
 	"os"
 	"strconv"
 	"strings"
@@ -39,6 +40,40 @@ type Config struct {
 	// never affected. Both empty = off (the default).
 	DemoOTP         string
 	DemoEmailSuffix string
+
+	// TrustedProxies are the reverse proxies whose X-Forwarded-For header is
+	// believed (OPENGLASS_TRUSTED_PROXIES, comma-separated CIDRs or IPs).
+	// Empty (the default) trusts none: the client address is the TCP peer and
+	// a forged header cannot dodge the per-IP limits.
+	TrustedProxies []*net.IPNet
+}
+
+// ParseTrustedProxies parses a comma-separated list of CIDRs or bare IPs.
+func ParseTrustedProxies(list string) ([]*net.IPNet, error) {
+	var out []*net.IPNet
+	for _, raw := range strings.Split(list, ",") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		if !strings.Contains(raw, "/") {
+			ip := net.ParseIP(raw)
+			if ip == nil {
+				return nil, fmt.Errorf("OPENGLASS_TRUSTED_PROXIES: %q is not an IP or CIDR", raw)
+			}
+			bits := 32
+			if ip.To4() == nil {
+				bits = 128
+			}
+			raw = fmt.Sprintf("%s/%d", ip, bits)
+		}
+		_, n, err := net.ParseCIDR(raw)
+		if err != nil {
+			return nil, fmt.Errorf("OPENGLASS_TRUSTED_PROXIES: %w", err)
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }
 
 // DemoOTPFor reports whether code is the demo code AND email is a demo address.
@@ -101,6 +136,10 @@ func FromEnv() (*Config, error) {
 			return nil, fmt.Errorf("OPENGLASS_DEMO_EMAIL_SUFFIX is required with the demo code and must look like @demo.example.org")
 		}
 	}
+	proxies, err := ParseTrustedProxies(os.Getenv("OPENGLASS_TRUSTED_PROXIES"))
+	if err != nil {
+		return nil, err
+	}
 	return &Config{
 		// :8080 is owned by the TEI embedder in compose — server on :8081 in compose — server on :8081
 		ListenAddr:        get("OPENGLASS_LISTEN", ":8081"),
@@ -116,6 +155,7 @@ func FromEnv() (*Config, error) {
 		UploadsDir:        get("OPENGLASS_UPLOADS_DIR", "data/uploads"),
 		DemoOTP:           demoOTP,
 		DemoEmailSuffix:   demoSuffix,
+		TrustedProxies:    proxies,
 	}, nil
 }
 

@@ -65,7 +65,10 @@ async function resend() {
     startCooldown();
     error.value = null;
   } catch (e) {
-    error.value = apiErrorMessage(e, { otp_cooldown: "Too soon — wait for the cooldown" });
+    error.value = apiErrorMessage(e, {
+      otp_cooldown: "Too soon — wait for the cooldown",
+      otp_busy: "Too many codes are pending for this address — try again in a few minutes",
+    });
   }
 }
 </script>

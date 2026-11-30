@@ -167,38 +167,61 @@ func (p *PG) ConsumeInvite(ctx context.Context, code string) error {
 
 func (p *PG) SaveOtp(ctx context.Context, rec *OtpRecord) error {
 	_, err := p.pool.Exec(ctx,
-		`INSERT INTO otp_codes (email, code_hash, attempts_left, expires_at, next_resend_at, invite_code)
-		 VALUES ($1,$2,$3,$4,$5,$6)
-		 ON CONFLICT (email) DO UPDATE SET
-		   code_hash = EXCLUDED.code_hash, attempts_left = EXCLUDED.attempts_left,
-		   expires_at = EXCLUDED.expires_at, next_resend_at = EXCLUDED.next_resend_at,
-		   invite_code = EXCLUDED.invite_code`,
-		rec.Email, rec.CodeHash, rec.AttemptsLeft, rec.ExpiresAt, rec.NextResendAt, rec.InviteCode)
+		`INSERT INTO otp_codes (id, email, requester, code_hash, attempts_left, expires_at, next_resend_at, invite_code)
+		 VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+		rec.ID, rec.Email, rec.Requester, rec.CodeHash, rec.AttemptsLeft, rec.ExpiresAt, rec.NextResendAt, rec.InviteCode)
 	return err
 }
 
-func (p *PG) OtpFor(ctx context.Context, email string) (*OtpRecord, error) {
-	r := &OtpRecord{Email: email}
+func (p *PG) OtpByID(ctx context.Context, id string) (*OtpRecord, error) {
+	r := &OtpRecord{ID: id}
 	err := p.pool.QueryRow(ctx,
-		`SELECT code_hash, attempts_left, expires_at, next_resend_at, invite_code
-		 FROM otp_codes WHERE email = $1`, email).
-		Scan(&r.CodeHash, &r.AttemptsLeft, &r.ExpiresAt, &r.NextResendAt, &r.InviteCode)
+		`SELECT email, requester, code_hash, attempts_left, expires_at, next_resend_at, invite_code
+		 FROM otp_codes WHERE id = $1`, id).
+		Scan(&r.Email, &r.Requester, &r.CodeHash, &r.AttemptsLeft, &r.ExpiresAt, &r.NextResendAt, &r.InviteCode)
 	if isNoRows(err) {
 		return nil, ErrNotFound
 	}
 	return r, err
 }
 
-func (p *PG) DeleteOtp(ctx context.Context, email string) error {
+func (p *PG) ActiveOtpsForEmail(ctx context.Context, email string) ([]OtpRecord, error) {
+	if _, err := p.pool.Exec(ctx, `DELETE FROM otp_codes WHERE expires_at < now()`); err != nil {
+		return nil, err
+	}
+	rows, err := p.pool.Query(ctx,
+		`SELECT id, email, requester, code_hash, attempts_left, expires_at, next_resend_at, invite_code
+		 FROM otp_codes WHERE email = $1 ORDER BY expires_at`, email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []OtpRecord{}
+	for rows.Next() {
+		var r OtpRecord
+		if err := rows.Scan(&r.ID, &r.Email, &r.Requester, &r.CodeHash, &r.AttemptsLeft, &r.ExpiresAt, &r.NextResendAt, &r.InviteCode); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+func (p *PG) DeleteOtp(ctx context.Context, id string) error {
+	_, err := p.pool.Exec(ctx, `DELETE FROM otp_codes WHERE id = $1`, id)
+	return err
+}
+
+func (p *PG) DeleteOtpsForEmail(ctx context.Context, email string) error {
 	_, err := p.pool.Exec(ctx, `DELETE FROM otp_codes WHERE email = $1`, email)
 	return err
 }
 
-func (p *PG) DecrementOtpAttempts(ctx context.Context, email string) (int, error) {
+func (p *PG) DecrementOtpAttempts(ctx context.Context, id string) (int, error) {
 	var left int
 	err := p.pool.QueryRow(ctx,
 		`UPDATE otp_codes SET attempts_left = attempts_left - 1
-		 WHERE email = $1 RETURNING attempts_left`, email).Scan(&left)
+		 WHERE id = $1 RETURNING attempts_left`, id).Scan(&left)
 	if isNoRows(err) {
 		return 0, ErrNotFound
 	}

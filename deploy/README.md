@@ -33,6 +33,7 @@ $S exec -T server ogadmin reports list"         # user reports
 
 ## Demo access (showing the app to a guest)
 - **Master invite:** `ogadmin invites create --uses 50 --days 30` (reusable, max 30 days).
+- **Trusted proxy:** the server believes `X-Forwarded-For` only from `TRUSTED_PROXIES` (default `172.16.0.0/12`, the Docker network Caddy runs on). Set it to your proxy's address if you run it elsewhere; without it, per-IP limits use the TCP peer.
 - **Master code:** set `DEMO_OTP` (6 digits) and `DEMO_EMAIL_SUFFIX` (e.g. `@demo.openglass.space`)
   in `/opt/openglass/.env`, then `docker compose up -d`. The code then completes the login
   **only** for addresses ending in that suffix (fake mailboxes), so a guest types e.g.

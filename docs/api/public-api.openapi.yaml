@@ -82,8 +82,14 @@ paths:
       operationId: requestOtp
       description: |
         Validates the invite code and sends a one-time code to the email.
-        Rate-limited; resend cooldown is a contract constant
-        (`OTP_RESEND_COOLDOWN_S = 60`).
+        Every request opens its own **challenge**: the response carries a
+        `challengeId` that only the requester receives, and `verifyOtp` must
+        present it. Other requests for the same address neither replace this
+        code, nor share its attempts counter, nor start its cooldown, so a
+        stranger who knows an address cannot lock its owner out. Rate limits
+        and the resend cooldown (`OTP_RESEND_COOLDOWN_S = 60`) are applied
+        per requesting client; at most five codes per address are valid at
+        once (`otp_busy` beyond that).
       requestBody:
         required: true
         content:
@@ -110,13 +116,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [otpExpiresInS, resendAvailableInS]
+                required: [challengeId, otpExpiresInS, resendAvailableInS]
                 properties:
+                  challengeId:
+                    type: string
+                    description: Opaque id of this login challenge; send it to `verifyOtp`.
                   otpExpiresInS: { type: integer, example: 600 }
                   resendAvailableInS: { type: integer, example: 60 }
         '400': { $ref: '#/components/responses/ValidationFailed' }
         '429':
-          description: Resend cooldown active (`otp_cooldown`)
+          description: |
+            Resend cooldown active for this client (`otp_cooldown`), the
+            address already has five pending codes (`otp_busy`), or a rate
+            limit was hit (`rate_limited`)
           headers:
             Retry-After:
               schema: { type: integer }
@@ -153,9 +165,12 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, code, deviceName]
+              required: [email, challengeId, code, deviceName]
               properties:
                 email: { type: string, format: email }
+                challengeId:
+                  type: string
+                  description: The `challengeId` returned by `requestOtp`.
                 code: { type: string, pattern: '^[0-9]{6}$' }
                 deviceName: { type: string, example: "Pixel 8 — Chrome PWA" }
       responses:

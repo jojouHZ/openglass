@@ -25,7 +25,12 @@ type User struct {
 	CreatedAt   time.Time
 }
 
+// OtpRecord is one login challenge: an address can have several active ones
+// (each request makes its own), so one client cannot overwrite, cool down or
+// burn the code another client was sent.
 type OtpRecord struct {
+	ID           string // challenge id, returned only to the requester
+	Requester    string // hash of the requesting client, drives the resend cooldown
 	Email        string
 	CodeHash     string
 	AttemptsLeft int
@@ -69,9 +74,11 @@ type AuthStore interface {
 
 	// otp
 	SaveOtp(ctx context.Context, rec *OtpRecord) error
-	OtpFor(ctx context.Context, email string) (*OtpRecord, error)
-	DeleteOtp(ctx context.Context, email string) error
-	DecrementOtpAttempts(ctx context.Context, email string) (int, error)
+	OtpByID(ctx context.Context, id string) (*OtpRecord, error)
+	ActiveOtpsForEmail(ctx context.Context, email string) ([]OtpRecord, error) // unexpired, oldest first
+	DeleteOtp(ctx context.Context, id string) error
+	DeleteOtpsForEmail(ctx context.Context, email string) error
+	DecrementOtpAttempts(ctx context.Context, id string) (int, error)
 
 	// sessions
 	CreateSession(ctx context.Context, userID, deviceName string, refreshHash []byte) (*Session, error)

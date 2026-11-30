@@ -35,12 +35,12 @@ export class HttpApiClient implements ApiClient {
 
   readonly auth = {
     requestOtp: (body: { email: string; inviteCode?: string }) =>
-      this.t.request<{ otpExpiresInS: number; resendAvailableInS: number }>({
+      this.t.request<import("../client").OtpRequestResult>({
         method: "POST",
         path: "/auth/otp/request",
         body,
       }),
-    verifyOtp: (body: { email: string; code: string; deviceName: string }) =>
+    verifyOtp: (body: { email: string; challengeId: string; code: string; deviceName: string }) =>
       this.t.request<import("../client").VerifyOtpResult>({
         method: "POST",
         path: "/auth/otp/verify",
