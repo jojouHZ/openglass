@@ -5,7 +5,9 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"net/http"
 	"regexp"
@@ -33,9 +35,10 @@ func (s *Server) requestOtp(w http.ResponseWriter, r *http.Request) {
 	}
 	email := strings.ToLower(body.Email)
 
-	// per-email bucket — a victim's inbox can't be spammed through
-	// rotated/spoofed source IPs (the IP bucket ran in middleware)
-	if wait, ok := s.otpRequestMail.allow("mail|" + email); !ok {
+	// per (email, client) bucket: one client cannot spend an address's budget
+	// and lock its owner out; the per-IP bucket (middleware) bounds the flood
+	requester := requesterKey(r)
+	if wait, ok := s.otpRequestMail.allow("mail|" + email + "|" + requester); !ok {
 		rateLimited(w, wait)
 		return
 	}
@@ -65,15 +68,33 @@ func (s *Server) requestOtp(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// resend cooldown — contract constant 60 s
-	if prev, err := s.store.OtpFor(r.Context(), email); err == nil {
-		if wait := time.Until(prev.NextResendAt); wait > 0 {
-			w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
-			writeErr(w, http.StatusTooManyRequests, "otp_cooldown",
-				"Wait before requesting a new code",
-				map[string]any{"resendAvailableInS": int(wait.Seconds()) + 1})
-			return
+	// resend cooldown — contract constant 60 s, per requesting client, so a
+	// stranger's request never puts the owner on cooldown
+	active, err := s.store.ActiveOtpsForEmail(r.Context(), email)
+	if err != nil {
+		writeErrorFromErr(w, err)
+		return
+	}
+	for _, prev := range active {
+		if prev.Requester == requester {
+			if wait := time.Until(prev.NextResendAt); wait > 0 {
+				w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
+				writeErr(w, http.StatusTooManyRequests, "otp_cooldown",
+					"Wait before requesting a new code",
+					map[string]any{"resendAvailableInS": int(wait.Seconds()) + 1})
+				return
+			}
 		}
+	}
+	// a flood must not evict codes already sent to the owner: at the cap new
+	// requests are refused until the oldest active code expires
+	if len(active) >= maxActiveOtps {
+		wait := time.Until(active[0].ExpiresAt)
+		w.Header().Set("Retry-After", itoa(int(wait.Seconds())+1))
+		writeErr(w, http.StatusTooManyRequests, "otp_busy",
+			"Too many pending codes for this address, try again later",
+			map[string]any{"resendAvailableInS": int(wait.Seconds()) + 1})
+		return
 	}
 
 	code, hash, err := auth.Generate()
@@ -82,7 +103,14 @@ func (s *Server) requestOtp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
+	challengeID, err := newChallengeID()
+	if err != nil {
+		writeErrorFromErr(w, err)
+		return
+	}
 	rec := &store.OtpRecord{
+		ID:           challengeID,
+		Requester:    requester,
 		Email:        email,
 		CodeHash:     hash,
 		AttemptsLeft: s.cfg.OtpMaxAttempts,
@@ -101,30 +129,53 @@ func (s *Server) requestOtp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
+		"challengeId":        challengeID,
 		"otpExpiresInS":      int(s.cfg.OtpTTL.Seconds()),
 		"resendAvailableInS": int(s.cfg.OtpResendCooldown.Seconds()),
 	})
 }
 
+// maxActiveOtps caps simultaneously valid codes for one address.
+const maxActiveOtps = 5
+
+// requesterKey identifies the requesting client without keeping its address.
+func requesterKey(r *http.Request) string {
+	sum := sha256.Sum256([]byte(clientIP(r)))
+	return hex.EncodeToString(sum[:8])
+}
+
+func newChallengeID() (string, error) {
+	b := make([]byte, 16)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
 type otpVerifyBody struct {
-	Email      string `json:"email"`
-	Code       string `json:"code"`
-	DeviceName string `json:"deviceName"`
+	Email       string `json:"email"`
+	Code        string `json:"code"`
+	ChallengeID string `json:"challengeId"`
+	DeviceName  string `json:"deviceName"`
 }
 
 func (s *Server) verifyOtp(w http.ResponseWriter, r *http.Request) {
 	var body otpVerifyBody
 	if err := decode(r, &body); err != nil || !emailRe.MatchString(body.Email) ||
-		len(body.Code) != 6 || body.DeviceName == "" {
-		badRequest(w, "email, 6-digit code and deviceName are required",
-			map[string]any{"email": "valid", "code": "6 digits", "deviceName": "required"})
+		len(body.Code) != 6 || body.DeviceName == "" || body.ChallengeID == "" {
+		badRequest(w, "email, challengeId, 6-digit code and deviceName are required",
+			map[string]any{"email": "valid", "challengeId": "required", "code": "6 digits", "deviceName": "required"})
 		return
 	}
 	email := strings.ToLower(body.Email)
 
-	rec, err := s.store.OtpFor(r.Context(), email)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && time.Now().After(rec.ExpiresAt)) {
-		_ = s.store.DeleteOtp(r.Context(), email)
+	// the challenge, not the address, owns the attempts counter; an unknown,
+	// expired or foreign challenge looks the same
+	rec, err := s.store.OtpByID(r.Context(), body.ChallengeID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && (rec.Email != email || time.Now().After(rec.ExpiresAt))) {
+		if err == nil {
+			_ = s.store.DeleteOtp(r.Context(), rec.ID)
+		}
 		writeErr(w, http.StatusForbidden, "otp_expired",
 			"Code expired, request a new one", nil)
 		return
@@ -136,21 +187,22 @@ func (s *Server) verifyOtp(w http.ResponseWriter, r *http.Request) {
 	if rec.AttemptsLeft <= 0 {
 		// exhausted — force a fresh request rather than reporting
 		// attemptsLeft:-1 through otp_invalid
-		_ = s.store.DeleteOtp(r.Context(), email)
+		_ = s.store.DeleteOtp(r.Context(), rec.ID)
 		writeErr(w, http.StatusForbidden, "otp_expired",
 			"Too many attempts, request a new code", nil)
 		return
 	}
 	if !auth.Verify(body.Code, rec.CodeHash) && !s.cfg.DemoOTPFor(email, body.Code) {
-		left, _ := s.store.DecrementOtpAttempts(r.Context(), email)
+		left, _ := s.store.DecrementOtpAttempts(r.Context(), rec.ID)
 		if left <= 0 {
-			_ = s.store.DeleteOtp(r.Context(), email)
+			_ = s.store.DeleteOtp(r.Context(), rec.ID)
 		}
 		writeErr(w, http.StatusForbidden, "otp_invalid", "Wrong code",
 			map[string]any{"attemptsLeft": left})
 		return
 	}
-	_ = s.store.DeleteOtp(r.Context(), email)
+	// a successful sign-in consumes every pending code of the address
+	_ = s.store.DeleteOtpsForEmail(r.Context(), email)
 
 	// consume the pending invite — only now, per contract
 	if rec.InviteCode != nil {

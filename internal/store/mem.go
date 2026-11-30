@@ -201,14 +201,15 @@ func (m *Mem) SaveOtp(_ context.Context, rec *OtpRecord) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	cp := *rec
-	m.otps[strings.ToLower(rec.Email)] = &cp
+	cp.Email = strings.ToLower(rec.Email)
+	m.otps[rec.ID] = &cp
 	return nil
 }
 
-func (m *Mem) OtpFor(_ context.Context, email string) (*OtpRecord, error) {
+func (m *Mem) OtpByID(_ context.Context, id string) (*OtpRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r, ok := m.otps[strings.ToLower(email)]
+	r, ok := m.otps[id]
 	if !ok {
 		return nil, ErrNotFound
 	}
@@ -216,17 +217,48 @@ func (m *Mem) OtpFor(_ context.Context, email string) (*OtpRecord, error) {
 	return &cp, nil
 }
 
-func (m *Mem) DeleteOtp(_ context.Context, email string) error {
+func (m *Mem) ActiveOtpsForEmail(_ context.Context, email string) ([]OtpRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.otps, strings.ToLower(email))
+	email, now := strings.ToLower(email), time.Now()
+	out := []OtpRecord{}
+	for id, r := range m.otps {
+		if r.Email != email {
+			continue
+		}
+		if now.After(r.ExpiresAt) {
+			delete(m.otps, id)
+			continue
+		}
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ExpiresAt.Before(out[j].ExpiresAt) })
+	return out, nil
+}
+
+func (m *Mem) DeleteOtp(_ context.Context, id string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.otps, id)
 	return nil
 }
 
-func (m *Mem) DecrementOtpAttempts(_ context.Context, email string) (int, error) {
+func (m *Mem) DeleteOtpsForEmail(_ context.Context, email string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r, ok := m.otps[strings.ToLower(email)]
+	email = strings.ToLower(email)
+	for id, r := range m.otps {
+		if r.Email == email {
+			delete(m.otps, id)
+		}
+	}
+	return nil
+}
+
+func (m *Mem) DecrementOtpAttempts(_ context.Context, id string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.otps[id]
 	if !ok {
 		return 0, ErrNotFound
 	}

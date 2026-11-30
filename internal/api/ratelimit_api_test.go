@@ -102,19 +102,24 @@ func TestOtpRequestIPRateLimited(t *testing.T) {
 	}
 }
 
-func TestOtpRequestEmailBucket(t *testing.T) {
+// The per-address budget is spent per requesting client, never shared: one
+// client hammering an address is limited, while the address's owner (another
+// client) is still served (BUG-26 — a shared bucket let a stranger lock the
+// owner out).
+func TestOtpRequestEmailBucketIsPerClient(t *testing.T) {
 	limits := generousLimits()
 	limits.OtpRequestEmail = api.RateLimitSpec{PerMinute: 1, Burst: 2}
 	ts := newLimitedServer(t, limits)
 
-	// same victim email from DIFFERENT source IPs — the per-email bucket
-	// is what stops inbox spam when IPs rotate
 	emails := `{"email":"target@x.dev","inviteCode":"GLS-DEMO"}`
 	postIP(t, ts, "/api/v1/auth/otp/request", emails, "10.0.0.1")
-	postIP(t, ts, "/api/v1/auth/otp/request", emails, "10.0.0.2")
-	code, body, _ := postIP(t, ts, "/api/v1/auth/otp/request", emails, "10.0.0.3")
+	postIP(t, ts, "/api/v1/auth/otp/request", emails, "10.0.0.1")
+	code, body, _ := postIP(t, ts, "/api/v1/auth/otp/request", emails, "10.0.0.1")
 	if code != http.StatusTooManyRequests || errCode(body) != "rate_limited" {
-		t.Fatalf("third hit on one email must be limited, got %d %v", code, body)
+		t.Fatalf("third hit from one client must be limited, got %d %v", code, body)
+	}
+	if code, body, _ := postIP(t, ts, "/api/v1/auth/otp/request", emails, "10.0.0.2"); code != http.StatusAccepted {
+		t.Fatalf("another client must not share that budget, got %d %v", code, body)
 	}
 }
 

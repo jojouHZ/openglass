@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,7 +44,45 @@ func newServer(t *testing.T) (*httptest.Server, *store.Mem, *auth.CaptureSender)
 	return ts, st, sender
 }
 
+// otpChallenges remembers the challenge id each login request returned, so the
+// many flows that "request, then verify" need not thread it by hand. Tests of
+// the challenge contract itself pass challengeId explicitly (or use rawPost).
+var (
+	otpChallengesMu sync.Mutex
+	otpChallenges   = map[string]string{}
+)
+
+func otpChallengeKey(ts *httptest.Server, body string) string {
+	var b struct{ Email string }
+	_ = json.Unmarshal([]byte(body), &b)
+	return ts.URL + "|" + strings.ToLower(b.Email)
+}
+
 func post(t *testing.T, ts *httptest.Server, path, body, bearer string) (int, map[string]any) {
+	t.Helper()
+	if strings.HasSuffix(path, "/auth/otp/verify") && !strings.Contains(body, `"challengeId"`) {
+		otpChallengesMu.Lock()
+		id := otpChallenges[otpChallengeKey(ts, body)]
+		otpChallengesMu.Unlock()
+		var m map[string]any
+		if id != "" && json.Unmarshal([]byte(body), &m) == nil {
+			m["challengeId"] = id
+			b, _ := json.Marshal(m)
+			body = string(b)
+		}
+	}
+	c, out := rawPost(t, ts, path, body, bearer)
+	if strings.HasSuffix(path, "/auth/otp/request") && c == http.StatusAccepted {
+		if id, _ := out["challengeId"].(string); id != "" {
+			otpChallengesMu.Lock()
+			otpChallenges[otpChallengeKey(ts, body)] = id
+			otpChallengesMu.Unlock()
+		}
+	}
+	return c, out
+}
+
+func rawPost(t *testing.T, ts *httptest.Server, path, body, bearer string) (int, map[string]any) {
 	t.Helper()
 	req, _ := http.NewRequest("POST", ts.URL+path, strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
@@ -218,7 +257,7 @@ func TestVerifyOtp_FullFlow_ToSessions(t *testing.T) {
 func TestVerifyOtp_ExpiredOrMissing(t *testing.T) {
 	ts, _, _ := newServer(t)
 	code, body := post(t, ts, "/api/v1/auth/otp/verify",
-		`{"email":"none@x.io","code":"123456","deviceName":"t"}`, "")
+		`{"email":"none@x.io","code":"123456","challengeId":"unknown","deviceName":"t"}`, "")
 	if code != 403 || errCode(body) != "otp_expired" {
 		t.Fatalf("got %d %v", code, body)
 	}
