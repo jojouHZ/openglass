@@ -57,10 +57,18 @@ async function ensureMutual(request, a, b) {
   expect(list.contacts.some((c) => c.user.id === b.id)).toBe(true);
 }
 
+// close the member sheet with its own button and wait until it is gone, so the
+// next click is never intercepted by the overlay
+async function closeSheet(page) {
+  await page.getByTestId("member-sheet").getByRole("button", { name: "close", exact: true }).click();
+  await expect(page.getByTestId("member-sheet")).toBeHidden();
+}
+
 test("group: create, invitations, accept, live messages, then owner management", async ({
   browser,
 }) => {
   const { alice, bob, carol } = seed.users;
+  const title = `e2e crew ${Date.now().toString(36)}`;
   const a = await open(browser, alice, "/contacts");
   await ensureMutual(a.page.request, alice, bob);
   await ensureMutual(a.page.request, alice, carol);
@@ -68,7 +76,7 @@ test("group: create, invitations, accept, live messages, then owner management",
 
   // ---- create from the contacts screen (the whole row is the tap target)
   await a.page.getByTestId("new-group").click();
-  await a.page.getByPlaceholder("ops room").fill("e2e crew");
+  await a.page.getByPlaceholder("ops room").fill(title);
   await a.page.getByTestId("member-row").filter({ hasText: bob.displayName }).click();
   await a.page.getByTestId("member-row").filter({ hasText: carol.displayName }).click();
   await expect(a.page.getByTestId("member-count")).toContainText("2 selected");
@@ -80,14 +88,14 @@ test("group: create, invitations, accept, live messages, then owner management",
   const b = await open(browser, bob, "/chats");
   const c = await open(browser, carol, "/chats");
   for (const p of [b.page, c.page]) {
-    await expect(p.getByTestId("group-invite")).toContainText("e2e crew", { timeout: 15000 });
+    await expect(p.getByTestId("group-invite")).toContainText(title, { timeout: 15000 });
   }
   const before = await b.page.request.get(`/api/v1/chats/${chatId}`, { headers: auth(bob) });
   expect(before.status()).toBe(404);
   await b.page.getByTestId("invite-accept").click();
   await c.page.getByTestId("invite-accept").click();
   for (const p of [b.page, c.page]) {
-    await expect(p.getByTestId("chat-item").filter({ hasText: "e2e crew" })).toBeVisible({
+    await expect(p.getByTestId("chat-item").filter({ hasText: title })).toBeVisible({
       timeout: 15000,
     });
   }
@@ -97,7 +105,7 @@ test("group: create, invitations, accept, live messages, then owner management",
   await expect(a.page.getByTestId("member-count")).toContainText("3 members", { timeout: 15000 });
 
   // ---- live messages in both directions
-  await b.page.getByTestId("chat-item").filter({ hasText: "e2e crew" }).click();
+  await b.page.getByTestId("chat-item").filter({ hasText: title }).click();
   await a.page.goto(`/chats/${chatId}`);
   await a.page.getByTestId("composer-input").fill("hello crew");
   await a.page.getByTestId("send").click();
@@ -124,13 +132,13 @@ test("group: create, invitations, accept, live messages, then owner management",
       { timeout: 15000 },
     )
     .toBe(true);
-  await a.page.keyboard.press("Escape");
+  await closeSheet(a.page);
 
   // ---- rename
   await a.page.getByTestId("edit-name").click();
-  await a.page.getByLabel("group name").fill("e2e crew renamed");
+  await a.page.getByLabel("group name").fill(`${title} renamed`);
   await a.page.getByTestId("title-save").click();
-  await expect(a.page.getByTestId("group-title")).toHaveText("e2e crew renamed", {
+  await expect(a.page.getByTestId("group-title")).toHaveText(`${title} renamed`, {
     timeout: 15000,
   });
 
@@ -153,7 +161,7 @@ test("group: create, invitations, accept, live messages, then owner management",
     )
     .toBe("owner");
   // the member sheet re-opens on the new owner; close it before leaving
-  await a.page.keyboard.press("Escape");
+  await closeSheet(a.page);
   await a.page.getByTestId("leave-group").click();
   await a.page.getByTestId("confirm-action").click();
   await expect(a.page).toHaveURL(/\/chats$/, { timeout: 15000 });
