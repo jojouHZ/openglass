@@ -133,20 +133,39 @@ func WithAuthRateLimits(l AuthRateLimits) Option {
 	}
 }
 
-// clientIP — first X-Forwarded-For hop when present (operators terminate
-// TLS at their own reverse proxy, which sets it), else RemoteAddr.
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		if i := strings.IndexByte(xff, ','); i > 0 {
-			return strings.TrimSpace(xff[:i])
-		}
-		return strings.TrimSpace(xff)
-	}
+// clientIP — the caller's address. X-Forwarded-For is believed only when the
+// TCP peer is a configured trusted proxy; the hops are then read from the
+// right, skipping trusted proxies, so a client cannot choose its own address
+// by sending the header itself.
+func (s *Server) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	if !s.trusted(host) {
+		return host
+	}
+	hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		hop := strings.TrimSpace(hops[i])
+		if hop != "" && !s.trusted(hop) {
+			return hop
+		}
 	}
 	return host
+}
+
+func (s *Server) trusted(addr string) bool {
+	ip := net.ParseIP(addr)
+	if ip == nil {
+		return false
+	}
+	for _, n := range s.cfg.TrustedProxies {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // rateLimited — contract `rate_limited` (docs/api/errors.md) + Retry-After.
@@ -161,7 +180,7 @@ func rateLimited(w http.ResponseWriter, retryAfter time.Duration) {
 // limitIP wraps a handler with an IP-bucket check.
 func (s *Server) limitIP(l *rateLimiter, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if wait, ok := l.allow("ip|" + clientIP(r)); !ok {
+		if wait, ok := l.allow("ip|" + s.clientIP(r)); !ok {
 			rateLimited(w, wait)
 			return
 		}

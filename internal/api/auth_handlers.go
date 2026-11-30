@@ -37,7 +37,7 @@ func (s *Server) requestOtp(w http.ResponseWriter, r *http.Request) {
 
 	// per (email, client) bucket: one client cannot spend an address's budget
 	// and lock its owner out; the per-IP bucket (middleware) bounds the flood
-	requester := requesterKey(r)
+	requester := s.requesterKey(r)
 	if wait, ok := s.otpRequestMail.allow("mail|" + email + "|" + requester); !ok {
 		rateLimited(w, wait)
 		return
@@ -139,8 +139,8 @@ func (s *Server) requestOtp(w http.ResponseWriter, r *http.Request) {
 const maxActiveOtps = 5
 
 // requesterKey identifies the requesting client without keeping its address.
-func requesterKey(r *http.Request) string {
-	sum := sha256.Sum256([]byte(clientIP(r)))
+func (s *Server) requesterKey(r *http.Request) string {
+	sum := sha256.Sum256([]byte(s.clientIP(r)))
 	return hex.EncodeToString(sum[:8])
 }
 

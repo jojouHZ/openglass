@@ -65,6 +65,28 @@ client change together. Demo access keeps working (explicit test: the fixed
 code signs in a demo address, a real address never accepts it). No existence
 oracle (identical responses), constant-time comparison.
 
+#### S1 review follow-ups (owner decisions)
+
+- **Older codes stay valid.** A new request does not replace the owner's
+  earlier code; codes live until they expire, are used, or the address signs
+  in. (The plan first said "resend the same valid code", which is impossible
+  because only a hash is stored.) The owner approved this: it is a common
+  pattern in exchanges and wallets.
+- **S1-F1, trusted proxies (done in S1).** The client address is the TCP peer
+  unless the peer is listed in `OPENGLASS_TRUSTED_PROXIES`; only then is the
+  rightmost untrusted `X-Forwarded-For` hop used. The production compose file
+  trusts the Docker network of the reverse proxy.
+- **S1-R1, residual risk (open design item).** A botnet of distinct clients
+  can fill the five slots of an address for ten minutes and so block the
+  owner's *new* requests (a code already sent stays valid). To be designed
+  before the pilot server, options to weigh: a small proof-of-work or similar
+  cost before a code is mailed; a larger cap with a per-client share so no
+  single requester can hold many slots; sending the owner a login link that
+  works regardless of the slots; a stricter limit on unknown-IP bursts per
+  address. The decision is recorded here once made.
+- **Not yet verified:** the real OTP sign-in through a browser. Re-checked
+  locally after all bug-fix slices (the E2E specs sign in with seeded tokens).
+
 ### S2 — Device-key lifecycle
 Keys are never revoked: revoking or ending a session leaves its key active
 (5 active keys for one user after 4 sessions were revoked). Fix: a

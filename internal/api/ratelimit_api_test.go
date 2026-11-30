@@ -6,6 +6,8 @@ package api_test
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -40,6 +42,7 @@ func newLimitedServerFull(t *testing.T, limits api.AuthRateLimits) (*httptest.Se
 		OtpMaxAttempts:    5,
 		DevMode:           true,
 		UploadsDir:        t.TempDir(),
+		TrustedProxies:    loopbackProxy(),
 	}
 	srv := api.New(cfg, st, sender, api.WithAuthRateLimits(limits))
 	ts := httptest.NewServer(srv.Handler(func(w http.ResponseWriter, r *http.Request) {
@@ -151,5 +154,50 @@ func TestRefreshIPRateLimited(t *testing.T) {
 	code, body, _ := postIP(t, ts, "/api/v1/auth/refresh", `{"refreshToken":"x"}`, "10.0.0.20")
 	if code != http.StatusTooManyRequests || errCode(body) != "rate_limited" {
 		t.Fatalf("refresh flood must be limited, got %d %v", code, body)
+	}
+}
+
+// The suite's test servers sit behind a "proxy" on loopback.
+func loopbackProxy() []*net.IPNet {
+	n, err := config.ParseTrustedProxies("127.0.0.0/8")
+	if err != nil {
+		panic(err)
+	}
+	return n
+}
+
+// S1-F1: a client that talks to the server directly must not be able to pick
+// its own address with X-Forwarded-For and so dodge the per-IP limits; behind
+// a trusted proxy the forwarded address is used.
+func TestClientIP_ForwardedForOnlyBehindTrustedProxy(t *testing.T) {
+	limits := generousLimits()
+	limits.OtpVerifyIP = api.RateLimitSpec{PerMinute: 1, Burst: 2}
+	body := `{"email":"a@x.dev","code":"000000","challengeId":"c","deviceName":"t"}`
+
+	mk := func(proxies []*net.IPNet) *httptest.Server {
+		cfg := &config.Config{
+			JWTSecret: []byte("test-secret"), AccessTokenTTL: time.Minute, RefreshTokenTTL: time.Hour,
+			OtpTTL: time.Minute, OtpResendCooldown: time.Minute, OtpMaxAttempts: 5,
+			DevMode: true, UploadsDir: t.TempDir(), TrustedProxies: proxies,
+		}
+		srv := api.New(cfg, store.NewMem(), auth.NewCaptureSender(), api.WithAuthRateLimits(limits))
+		ts := httptest.NewServer(srv.Handler(func(w http.ResponseWriter, r *http.Request) {}))
+		t.Cleanup(ts.Close)
+		return ts
+	}
+
+	direct := mk(nil)
+	for i := 1; i <= 3; i++ {
+		code, _, _ := postIP(t, direct, "/api/v1/auth/otp/verify", body, fmt.Sprintf("203.0.113.%d", i))
+		if i == 3 && code != http.StatusTooManyRequests {
+			t.Fatalf("a forged header must not give a fresh bucket per request, got %d", code)
+		}
+	}
+
+	proxied := mk(loopbackProxy())
+	for i := 1; i <= 3; i++ {
+		if code, _, _ := postIP(t, proxied, "/api/v1/auth/otp/verify", body, fmt.Sprintf("203.0.113.%d", i)); code == http.StatusTooManyRequests {
+			t.Fatalf("distinct forwarded clients behind a trusted proxy keep separate buckets, got 429 at %d", i)
+		}
 	}
 }

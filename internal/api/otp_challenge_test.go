@@ -30,7 +30,8 @@ func otpServer(t *testing.T) (*httptest.Server, *store.Mem, *auth.CaptureSender)
 	cfg := &config.Config{
 		JWTSecret: []byte("test-secret"), AccessTokenTTL: 15 * time.Minute, RefreshTokenTTL: time.Hour,
 		OtpTTL: 10 * time.Minute, OtpResendCooldown: time.Minute, OtpMaxAttempts: 5, DevMode: true,
-		UploadsDir: t.TempDir(),
+		UploadsDir:     t.TempDir(),
+		TrustedProxies: loopbackProxy(),
 	}
 	srv := api.New(cfg, st, sender, api.WithAuthRateLimits(generousLimits()))
 	ts := httptest.NewServer(srv.Handler(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUpgradeRequired) }))
