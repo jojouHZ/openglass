@@ -85,12 +85,18 @@ export function createHandlers(state: MockState) {
           return err(403, "invite_invalid", "Invite code is not valid");
       }
       state.pendingOtpEmail = email;
-      return ok({ otpExpiresInS: 600, resendAvailableInS: 60 }, 202);
+      return ok({ challengeId: "mock-challenge", otpExpiresInS: 600, resendAvailableInS: 60 }, 202);
     }),
 
     http.post(`${API}/auth/otp/verify`, async ({ request }) => {
       await delay(latencyMs());
-      const { email, code } = (await request.json()) as { email: string; code: string };
+      const { email, code, challengeId } = (await request.json()) as {
+        email: string;
+        code: string;
+        challengeId?: string;
+      };
+      if (!challengeId)
+        return err(400, "validation_failed", "email, challengeId, 6-digit code and deviceName are required");
       if (code !== DEMO_OTP)
         return err(400, "otp_invalid", "Wrong code", { attemptsLeft: 4 });
       const needsProfile = !state.profileDone.has(email);

@@ -19,8 +19,13 @@ let api: ApiClient;
 
 async function authedClient(email = "jojou@openglass.demo"): Promise<ApiClient> {
   const client = new HttpApiClient(OPTS);
-  await client.auth.requestOtp({ email });
-  const r = await client.auth.verifyOtp({ email, code: DEMO_OTP, deviceName: "vitest" });
+  const { challengeId } = await client.auth.requestOtp({ email });
+  const r = await client.auth.verifyOtp({
+    email,
+    challengeId,
+    code: DEMO_OTP,
+    deviceName: "vitest",
+  });
   client.setAccessToken(r.accessToken);
   return client;
 }
@@ -40,9 +45,10 @@ describe("contract: auth", () => {
 
   it("verifyOtp returns a session for a known email", async () => {
     api = new HttpApiClient(OPTS);
-    await api.auth.requestOtp({ email: "jojou@openglass.demo" });
+    const { challengeId } = await api.auth.requestOtp({ email: "jojou@openglass.demo" });
     const r = await api.auth.verifyOtp({
       email: "jojou@openglass.demo",
+      challengeId,
       code: DEMO_OTP,
       deviceName: "vitest",
     });
@@ -52,7 +58,12 @@ describe("contract: auth", () => {
 
   it("rejects a wrong OTP with otp_invalid", async () => {
     await expect(
-      api.auth.verifyOtp({ email: "jojou@openglass.demo", code: "000000", deviceName: "vitest" }),
+      api.auth.verifyOtp({
+        email: "jojou@openglass.demo",
+        challengeId: "c1",
+        code: "000000",
+        deviceName: "vitest",
+      }),
     ).rejects.toSatisfy(
       (e) => e instanceof ApiRequestError && e.apiError.code === "otp_invalid",
     );

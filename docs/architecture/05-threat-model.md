@@ -44,11 +44,12 @@ Two honest scoping conditions, no asterisks:
 | Attachment access by non-members | Member-gated download; **404 not 403** — existence privacy | implemented |
 | Client-forged MIME/extension | Server-side sniffing; `X-Content-Type-Options: nosniff`; stored under generated IDs | implemented |
 | Replay / duplicate sends | `clientNonce` idempotent send | implemented |
-| OTP brute force | Argon2id hash at rest, attempt limit, resend cooldown | implemented |
+| OTP brute force | Argon2id hash at rest, attempt limit per challenge, resend cooldown per requesting client | implemented |
+| OTP lock-out of an address owner by a stranger | Every request opens its own challenge (id returned only to the requester); attempts, cooldown and the per-address rate bucket are per challenge / per client; a flood is refused at five pending codes rather than evicting the owner's. Residual: a botnet of distinct clients can still fill the five slots for ten minutes, and the client address is taken from `X-Forwarded-For`, so it is only trustworthy behind a proxy that sets it | implemented |
 | Stolen refresh token | Refresh rotation; server stores sha256(refresh) only | implemented |
 | Revoked session still using a live JWT | `SessionActive` re-check on WS attach + `session.revoked` → close 4401 | implemented |
 | Expired JWT keeping a live WS | `afterExpiry` drops the conn at token death | implemented |
-| API / auth endpoint flooding | IP token-buckets on `otp/request`, `otp/verify`, `auth/refresh` + a per-email OTP bucket; `429 rate_limited` + `Retry-After` | implemented |
+| API / auth endpoint flooding | IP token-buckets on `otp/request`, `otp/verify`, `auth/refresh` + a per-(email, client) OTP bucket; `429 rate_limited` + `Retry-After` | implemented |
 | Presence leaking non-contact status | Mutual-contact scoping only | implemented |
 
 ## Private-Layer Attack Surface (dev tier)

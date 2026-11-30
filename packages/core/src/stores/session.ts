@@ -58,6 +58,8 @@ export const useSessionStore = defineStore("session", {
     email: null as string | null,
     /** Set by S1 — the email the OTP was sent to. */
     pendingEmail: null as string | null,
+    /** Challenge id of the last requestOtp — only this client holds it. */
+    pendingChallengeId: null as string | null,
     /** verifyOtp said the account has no profile yet. */
     needsProfile: false,
     /** resendAvailableInS echoed from the last requestOtp. */
@@ -85,14 +87,17 @@ export const useSessionStore = defineStore("session", {
     async requestOtp(email: string, inviteCode?: string) {
       const r = await api().auth.requestOtp({ email, inviteCode });
       this.pendingEmail = email;
+      this.pendingChallengeId = r.challengeId;
       this.resendCooldownS = r.resendAvailableInS;
       return r;
     },
 
     async verifyOtp(code: string, deviceName: string) {
-      if (!this.pendingEmail) throw new Error("no pending email — start at S1");
+      if (!this.pendingEmail || !this.pendingChallengeId)
+        throw new Error("no pending email — start at S1");
       const r = await api().auth.verifyOtp({
         email: this.pendingEmail,
+        challengeId: this.pendingChallengeId,
         code,
         deviceName,
       });

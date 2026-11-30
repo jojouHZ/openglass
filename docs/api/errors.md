@@ -32,7 +32,8 @@ Every non-2xx response body is:
 | `invite_invalid` | 403 | invite code wrong or consumed | S1 inline error |
 | `otp_invalid` | 403 | wrong code | S2 inline error, attempts counter |
 | `otp_expired` | 403 | code expired | S2 resend prompt |
-| `otp_cooldown` | 429 | resend too soon; `details.resendAvailableInS` | disable resend, countdown |
+| `otp_cooldown` | 429 | resend too soon for this client; `details.resendAvailableInS` | disable resend, countdown |
+| `otp_busy` | 429 | five codes for the address are already pending; `details.resendAvailableInS` | show "try again later" |
 | `tag_taken` | 409 | requested tag taken; response carries `tagSuggestions` alongside `error` | S3 suggestion list |
 | `unauthorized` | 401 | missing/expired access token | silent refresh → retry; else S1 |
 | `forbidden` | 403 | authenticated, action not allowed (not mutual, missing group right, or `details.reason: not_contacts` — sending in a direct chat after the pair stopped being contacts) | toast/disabled action |
@@ -65,6 +66,7 @@ Values the mock and backend must share:
 | `OTP_TTL_S` | 600 | S2 expiry |
 | `OTP_RESEND_COOLDOWN_S` | 60 | S2 resend |
 | `OTP_MAX_ATTEMPTS` | 5 | S2 lockout → code deleted, further verifies get `otp_expired` ("Too many attempts") |
+| `OTP_MAX_ACTIVE` | 5 | simultaneously valid codes per address (`otp_busy` beyond) |
 | `ACCESS_TOKEN_TTL_S` | 900 | refresh flow |
 | `MESSAGE_MAX_LEN` | 8192 | composer |
 | `ATTACHMENT_MAX_BYTES` | 25 MiB | composer |
