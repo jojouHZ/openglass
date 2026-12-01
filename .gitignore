@@ -48,6 +48,7 @@ docs/PROJECT_CHECKUP.md
 cmd/*
 !cmd/server/
 !cmd/e2e-server/
+!cmd/ogadmin/
 internal/*
 !internal/api/
 !internal/auth/
