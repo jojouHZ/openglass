@@ -113,23 +113,24 @@ test("private invite -> SAS verify -> view-once -> burn", async ({ browser }) =>
   await alice.getByTestId("priv-send").click();
 
   // Send resolved — the composer clears only after remote.send() resolves.
-  // NOTE: Alice's own bubble is NOT asserted. By design the sender's
-  // view-once copy burns the moment the peer's client receipts the
-  // display (store.ts: "peer read our view-once messages — burn our
-  // copies now"). Bob's S12 marks displayed on arrival, so the copy
-  // dies in ~ms — asserting it would test a race, not a guarantee.
   await expect(alice.getByTestId("priv-input")).toHaveValue("");
 
-  // Bob sees it
-  await expect(bob.locator('[data-testid="priv-scroll"]')).toContainText("burn after reading", { timeout: 15000 });
+  // Arriving is not seeing: Bob gets a closed placeholder, the text stays out
+  // of his view, and Alice keeps her copy until he opens it
+  await expect(bob.getByTestId("viewonce-locked")).toBeVisible({ timeout: 15000 });
+  await expect(bob.locator('[data-testid="priv-scroll"]')).not.toContainText("burn after reading");
+  await expect(alice.locator('[data-testid="priv-scroll"]')).toContainText("burn after reading");
 
-  // Receipt from Bob removes Alice's copy
+  // Bob taps to open: the text shows, the receipt removes Alice's copy
+  await bob.getByTestId("viewonce-locked").click();
+  await expect(bob.locator('[data-testid="priv-scroll"]')).toContainText("burn after reading", { timeout: 15000 });
   await expect(alice.locator('[data-testid="priv-scroll"]')).not.toContainText("burn after reading", { timeout: 15000 });
 
   // Bob turning the layer OFF ends the session for BOTH sides (rule 3):
   // his read view-once copy dies with it, and each side sees the
   // "session ended · N messages erased" note in the public timeline.
   await bob.getByTestId("private-toggle").click();
+  await bob.getByTestId("confirm-action").click();
   await expect(bob).toHaveURL(/\/chats\/[^/]+$/);
   await expect(bob.getByTestId("private-ended")).toBeVisible({ timeout: 10000 });
   await expect(alice.getByTestId("private-ended")).toBeVisible({ timeout: 10000 });

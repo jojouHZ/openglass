@@ -96,7 +96,9 @@ test("device-pair ritual survives reload and authenticates a new volatile sessio
     await expect(b.getByTestId("priv-scroll")).toContainText("volatile browser test");
     expect(publicSends.some((body) => body.includes("volatile browser test"))).toBe(false);
     await expect(a).toHaveURL(new RegExp(`/chats/${seed.chatId}$`));
+    // turning the layer off ends a live session, so it asks first
     await a.getByTestId("private-toggle").click();
+    await a.getByTestId("confirm-action").click();
     await expect(a.getByTestId("msg-scroll")).not.toContainText("volatile browser test");
     await expect(a.getByTestId("composer-input")).toHaveValue("public draft stays public");
     await a.reload();
