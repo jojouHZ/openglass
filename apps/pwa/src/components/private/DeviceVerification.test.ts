@@ -41,7 +41,10 @@ describe("in-chat device verification", () => {
     await flushPromises();
     expect(wrapper.get('[data-testid="verification-digits"]').text()).toBe("123456");
     expect(wrapper.find("img").exists()).toBe(false);
-    expect(wrapper.get("option").text()).toContain("<img");
+    // no device picker: the newest device is checked, the label is never rendered
+    expect(wrapper.find("select").exists()).toBe(false);
+    expect(wrapper.find('[data-testid="verification-device"]').exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("<img");
     await wrapper.get('[data-testid="verification-confirm"]').trigger("click");
     await flushPromises();
     expect(remote.confirmVerification).toHaveBeenCalledWith("peer");

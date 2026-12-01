@@ -75,7 +75,6 @@ async function verifyPair(x, y) {
   ]) {
     await me.page.getByTestId("private-toggle").click();
     await expect(me.page.getByTestId("device-verification")).toBeVisible();
-    await me.page.getByTestId("verification-device").selectOption(other.keyId);
     await expect(me.page.getByTestId("verification-fingerprint")).toBeVisible();
   }
   const sx = await x.page.getByTestId("verification-fingerprint").textContent();

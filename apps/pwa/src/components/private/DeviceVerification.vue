@@ -12,16 +12,14 @@ const remote = usePrivateRemote();
 const view = shallowRef<VerificationView | null>(null);
 const busy = ref(false);
 const error = ref("");
-const selected = ref("");
 let mounted = true;
 const off = remote.watchVerification(props.peerId, (snapshot) => { view.value = snapshot; });
 
-async function start(keyId?: string) {
+async function start() {
   busy.value = true;
   error.value = "";
   try {
-    await remote.startVerification(props.peerId, keyId);
-    if (mounted) selected.value = keyId ?? view.value?.devices[0]?.keyId ?? "";
+    await remote.startVerification(props.peerId);
   } catch {
     if (mounted) error.value = "Device keys could not be loaded. Try again.";
   } finally {
@@ -61,12 +59,9 @@ onBeforeUnmount(() => {
     <h2 class="text-name text-ink">Verify {{ peerName }}'s device</h2>
     <p class="mt-2 text-meta text-muted">Compare all six objects and digits over a call, in person, or another channel you already trust. Both people must confirm on their own device.</p>
     <p v-if="view?.state === 'key-changed'" class="mt-2 text-meta text-danger" role="alert">This device key differs from your saved check. Do not confirm unless you have verified the new device.</p>
-    <label v-if="view?.devices.length" class="mt-3 block text-meta text-muted">
-      Contact's device
-      <select v-model="selected" class="mt-1 min-h-11 w-full rounded-control border border-line bg-bg px-3 text-ink" :disabled="busy" data-testid="verification-device" @change="start(selected)">
-        <option v-for="device in view.devices" :key="device.keyId" :value="device.keyId">{{ device.label || 'Device' }} · {{ device.keyId.slice(0, 12) }}</option>
-      </select>
-    </label>
+    <p v-if="view && view.devices.length > 1" class="mt-3 text-meta text-muted">
+      {{ peerName }} is signed in on more than one device. This check is for the most recent one.
+    </p>
     <p v-if="busy" class="mt-3 text-meta text-muted" role="status">Working…</p>
     <p v-else-if="!view?.devices.length && !error" class="mt-3 text-meta text-muted">No published devices. Ask your contact to open OpenGlass, then retry.</p>
     <div v-if="!busy && view?.fingerprint" class="mt-4" data-testid="verification-fingerprint">

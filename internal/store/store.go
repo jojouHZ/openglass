@@ -28,6 +28,9 @@ type User struct {
 // OtpRecord is one login challenge: an address can have several active ones
 // (each request makes its own), so one client cannot overwrite, cool down or
 // burn the code another client was sent.
+// MaxActiveIdentityKeys caps simultaneously active device keys per user.
+const MaxActiveIdentityKeys = 5
+
 type OtpRecord struct {
 	ID           string // challenge id, returned only to the requester
 	Requester    string // hash of the requesting client, drives the resend cooldown
@@ -92,7 +95,13 @@ type AuthStore interface {
 	// identity-key directory (F7) — public keys only; ErrConflict on a
 	// re-published key_id with a DIFFERENT public key (re-publish of the
 	// same key is idempotent), ErrNotFound on revoke of an unknown key.
-	PutIdentityKey(ctx context.Context, userID, keyID, publicKey, label string) (*IdentityKey, error)
+	// PutIdentityKey binds the key to the publishing session: it lives as long
+	// as that session (RevokeSession revokes it) and at most
+	// MaxActiveIdentityKeys stay active per user (the least recently seen go).
+	PutIdentityKey(ctx context.Context, userID, sessionID, keyID, publicKey, label string) (*IdentityKey, error)
+	// GCIdentityKeys revokes keys not republished for idle or whose session is
+	// gone, and deletes keys revoked longer than retain ago.
+	GCIdentityKeys(ctx context.Context, idle, retain time.Duration) (revoked, deleted int, err error)
 	// ListIdentityKeys — active (non-revoked) keys of one user.
 	ListIdentityKeys(ctx context.Context, userID string) ([]IdentityKey, error)
 	RevokeIdentityKey(ctx context.Context, userID, keyID string) error

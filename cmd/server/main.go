@@ -84,6 +84,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second, // G112 slowloris guard
 	}
+	go sweepIdentityKeys(ctx, pg)
 	go func() {
 		log.Printf("openglass server listening on %s", cfg.ListenAddr)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -95,4 +96,25 @@ func main() {
 	shCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shCtx)
+}
+
+// sweepIdentityKeys revokes device keys idle for 30 days (or without a live
+// session) and deletes keys revoked more than 90 days ago, hourly.
+func sweepIdentityKeys(ctx context.Context, st store.Store) {
+	const (
+		idle   = 30 * 24 * time.Hour
+		retain = 90 * 24 * time.Hour
+	)
+	for {
+		if revoked, deleted, err := st.GCIdentityKeys(ctx, idle, retain); err != nil {
+			log.Printf("identity key sweep: %v", err)
+		} else if revoked+deleted > 0 {
+			log.Printf("identity key sweep: revoked %d, deleted %d", revoked, deleted)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(time.Hour):
+		}
+	}
 }

@@ -68,7 +68,6 @@ async function establishSession(alice, bob, { strict = false } = {}) {
   for (const [page, other] of [[alice, bob], [bob, alice]]) {
     await page.getByTestId("private-toggle").click();
     await expect(page.getByTestId("device-verification")).toBeVisible();
-    await page.getByTestId("verification-device").selectOption(deviceKeys.get(other));
     await expect(page.getByTestId("verification-fingerprint")).toBeVisible();
   }
   const aliceSAS = await alice.getByTestId("verification-fingerprint").textContent();

@@ -133,6 +133,11 @@ watch(
     // ritual straight away instead of the private layer
     verificationOpen.value =
       privateEnabled && route.query.verify === "1" && !!peerId;
+    // the intent is consumed: drop it from the URL so Back never returns to
+    // the verification screen
+    if (verificationOpen.value) {
+      void router.replace({ query: { ...route.query, verify: undefined } });
+    }
     if (peerId && privateRemote) {
       const stopSession = privateRemote.watchSession(peerId, (v) => (privSession.value = v));
       const stopVerification = privateRemote.watchVerification(peerId, (v) => (verification.value = v));
