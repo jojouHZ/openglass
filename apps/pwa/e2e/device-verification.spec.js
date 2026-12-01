@@ -147,6 +147,9 @@ test("a revoked device key turns the contact's shield into 'key changed' (BUG-9)
     }
     await a.getByTestId("verification-confirm").click();
     await b.getByTestId("verification-confirm").click();
+    // the pin is written before the ritual closes; reload only after that
+    await expect(a.getByTestId("device-verification")).not.toBeVisible();
+    await expect(b.getByTestId("device-verification")).not.toBeVisible();
     await b.reload();
     await expect(b.getByTestId("private-toggle")).toBeVisible();
     await expect.poll(async () => (await command(b, "watchVerification", seed.users.alice.id)).state).toBe("verified");
