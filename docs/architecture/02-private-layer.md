@@ -115,6 +115,12 @@ Consequences, honestly:
   as an unknown new device; private sessions with it are blocked until it
   is verified. A pinned key that *itself* changes for a known device is
   treated the same (prominent banner, re-verification required).
+- **Key lifecycle**: a published key is bound to the session that published
+  it and ends with it (sign-out, session revoke); at most five stay active per
+  user, keys idle for 30 days are revoked and revoked rows are deleted after
+  90 days. Hosts show a pin as verified only while the pinned key is still in
+  the contact's directory; a revoked or replaced key shows "key changed" with
+  no ritual opened. An unreachable directory never raises a false alarm.
 - The public-key **directory** (backend) is untrusted storage: it only
   helps devices find each other's public keys. A malicious server can lie
   to it — exactly what the ritual catches.

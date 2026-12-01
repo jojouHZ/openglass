@@ -444,6 +444,11 @@ paths:
       tags: [users]
       summary: Publish this device's public identity key (F7, dev tier)
       operationId: putIdentityKey
+      description: |
+        Re-publishing the same key is idempotent. The key is bound to the
+        calling session: signing out or revoking that session revokes it. At
+        most five keys per user stay active (the least recently seen are
+        revoked first); keys idle for 30 days are revoked by a sweep.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true

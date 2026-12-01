@@ -20,8 +20,8 @@ import (
 
 func keyFor(n int) string {
 	raw := make([]byte, 65)
-	raw[0] = byte(n)
-	raw[1] = byte(n >> 8)
+	raw[0] = byte(n & 0xff)
+	raw[1] = byte((n >> 8) & 0xff)
 	return base64.StdEncoding.EncodeToString(raw)
 }
 
