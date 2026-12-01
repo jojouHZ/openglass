@@ -27,6 +27,7 @@ import Composer from "../components/chat/Composer.vue";
 import Avatar from "../components/ui/Avatar.vue";
 import ChatSearch from "../components/chat/ChatSearch.vue";
 import MessageMenu from "../components/chat/MessageMenu.vue";
+import ConfirmDialog from "../components/ConfirmDialog.vue";
 import { injectPrivateRemote } from "../privateRemote";
 
 const route = useRoute();
@@ -114,6 +115,7 @@ const headerTarget = computed(() => {
 // snapshot of this peer's session (null in the mvp build)
 const privateRemote = injectPrivateRemote();
 const privSession = shallowRef<PrivateSessionView | null>(null);
+const confirmEnd = ref(false);
 // after the private pane collapses the end note belongs to the public
 // layer — the surface itself unmounts, so it can't render its own card
 const privateEnded = ref<{ messages: number } | null>(null);
@@ -155,8 +157,13 @@ watch(privSession, (current, previous) => {
     }
   } else if (current) {
     privateEnded.value = null;
+    // a live session is never "behind" the public layer: coming back to the
+    // chat (or the session starting from the card) shows it
+    if (privateEnabled && (current.status === "exchanging" || current.status === "verified")) {
+      privateLayer.value = true;
+    }
   }
-});
+}, { immediate: true });
 const typing = computed(() => chats.typingIn(chatId.value));
 const offline = computed(() => chats.connState !== "online");
 const peerReadSeq = computed(() => chats.peerReadSeq[chatId.value] ?? 0);
@@ -387,14 +394,33 @@ function onPrivateToggle() {
     return;
   }
   // rule 3: turning the layer off ends the session — there is no
-  // "back to public while private runs" state
+  // "back to public while private runs" state. A live session asks first,
+  // exactly like "Burn session"; a pending invite is just withdrawn.
   if (privateLayer.value && privSession.value && privateRemote) {
+    if (privSession.value.status === "exchanging" || privSession.value.status === "verified") {
+      confirmEnd.value = true;
+      return;
+    }
     privateRemote.burn(privSession.value.sessionId);
   }
   privateLayer.value = !privateLayer.value;
   verificationOpen.value = false;
   searchOpen.value = false;
   menu.value = null;
+}
+
+function endSession() {
+  confirmEnd.value = false;
+  if (privSession.value && privateRemote) privateRemote.burn(privSession.value.sessionId);
+  privateLayer.value = false;
+  verificationOpen.value = false;
+  searchOpen.value = false;
+  menu.value = null;
+}
+
+function openVerification() {
+  privateLayer.value = false;
+  verificationOpen.value = true;
 }
 
 async function toggleChatPin() {
@@ -592,6 +618,7 @@ watch(
       :peer-id="peer.id"
       :chat-id="chatId"
       @verify="onPrivateToggle"
+      @verify-device="openVerification"
       @open="onPrivateToggle"
     />
 
@@ -835,7 +862,23 @@ watch(
               class="max-w-[80%] whitespace-pre-wrap break-words rounded-card px-3 py-2 text-msg"
               :class="message.fromMe ? 'bg-bubble-own text-own-fg' : 'border border-line bg-bubble-in text-in-fg'"
             >
-              <svg viewBox="0 0 24 24" class="mr-1.5 inline-block size-3 align-[-2px] opacity-70" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>{{ message.text }}<span v-if="message.viewOnce" class="ml-2 text-micro">view once</span>
+              <svg viewBox="0 0 24 24" class="mr-1.5 inline-block size-3 align-[-2px] opacity-70" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><button
+                v-if="message.viewOnce && !message.fromMe && !message.read"
+                type="button"
+                class="min-h-11 text-left"
+                data-testid="viewonce-locked"
+                @click="privSession && privateRemote?.openViewOnce(privSession.sessionId, message.id)"
+              >view once · tap to open</button>
+              <template v-else>
+                {{ message.text }}<span v-if="message.viewOnce" class="ml-2 text-micro">view once</span>
+                <button
+                  v-if="message.viewOnce && !message.fromMe"
+                  type="button"
+                  class="ml-2 min-h-11 px-2 text-micro text-muted underline"
+                  data-testid="viewonce-close"
+                  @click="privSession && privateRemote?.purgeRead(privSession.sessionId)"
+                >close</button>
+              </template>
             </div>
           </div>
         </div>
@@ -859,6 +902,14 @@ watch(
       :peer-name="peer.displayName"
       :blocked="notContacts"
       @verify="(privateLayer = false), (verificationOpen = true)"
+    />
+    <ConfirmDialog
+      v-if="confirmEnd"
+      title="End this private session?"
+      body="Delete this private session and its messages for both people?"
+      confirm-label="End session"
+      @confirm="endSession"
+      @cancel="confirmEnd = false"
     />
     <Composer
       v-show="!verificationOpen && !privateLayer"

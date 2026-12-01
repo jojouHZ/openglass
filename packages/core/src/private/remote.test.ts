@@ -467,3 +467,43 @@ describe("PrivateRemote — pin versus directory", () => {
   });
 });
 
+describe("PrivateRemote — view-once and end notes (BUG-15, 10, 11)", () => {
+  function msg(over: Partial<PrivateSession["messages"][number]> = {}) {
+    return { id: "m1", fromMe: false, text: "secret", ts: 1, viewOnce: true, ...over };
+  }
+
+  it("an unopened view-once message carries no text in the host view", () => {
+    const { store, remote } = setup();
+    seeded(store, { status: "verified", messages: [msg(), msg({ id: "m2", viewOnce: false, text: "plain" })] });
+    let view: { messages: readonly { text: string }[] } | null = null;
+    remote.watchSession(PEER.id, (v) => (view = v));
+    expect(view!.messages.map((m) => m.text)).toEqual(["", "plain"]);
+  });
+
+  it("an opened or own view-once message shows its text", () => {
+    const { store, remote } = setup();
+    seeded(store, {
+      status: "verified",
+      messages: [msg({ read: true }), msg({ id: "m2", fromMe: true, text: "mine" })],
+    });
+    let view: { messages: readonly { text: string }[] } | null = null;
+    remote.watchSession(PEER.id, (v) => (view = v));
+    expect(view!.messages.map((m) => m.text)).toEqual(["secret", "mine"]);
+  });
+
+  it("the invites view says whether an invite's sender is verified, and lists end notes", () => {
+    const { store, remote } = setup();
+    seeded(store, { status: "incoming" });
+    let invites: { incoming: readonly { verified: boolean }[]; ended: readonly { reason: string }[] } | null = null;
+    remote.watchInvites((v) => (invites = v as never));
+    expect(invites!.incoming[0].verified).toBe(false);
+    store.pins.set(PEER.id, { peerUserId: PEER.id, keyId: "k", publicKey: "p", verifiedAt: "" });
+    store.notify();
+    expect(invites!.incoming[0].verified).toBe(true);
+    store.markEnded(PEER, "key-changed");
+    expect(invites!.ended).toEqual([expect.objectContaining({ peerId: PEER.id, reason: "key-changed" })]);
+    remote.dismissEnded(PEER.id);
+    expect(invites!.ended).toEqual([]);
+  });
+});
+

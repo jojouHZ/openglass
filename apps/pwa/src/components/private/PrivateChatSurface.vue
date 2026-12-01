@@ -62,9 +62,6 @@ function stopTyping() {
   api().events.typingStop(id);
 }
 
-watch(() => session.value?.messages.map((message) => `${message.id}:${message.read}`).join(","), () => {
-  if (session.value?.status === "verified") remote.markDisplayed(session.value.sessionId);
-}, { immediate: true });
 watch(() => session.value?.sessionId, () => { text.value = ""; error.value = ""; });
 onBeforeUnmount(() => {
   off.forEach((stop) => stop());
@@ -164,11 +161,14 @@ function burn() {
       <textarea v-model="text" class="min-h-11 min-w-0 flex-1 rounded-control border border-line bg-bg px-3 py-2 text-[16px] text-ink" :disabled="!canSend || busy" aria-label="private message" placeholder="Private message" data-testid="priv-input" @input="pingTyping" />
       <button class="min-h-11 rounded-pill bg-primary px-4 text-meta text-primary-foreground disabled:opacity-40" :disabled="!canSend || busy || !text.trim()" data-testid="priv-send">Send</button>
     </form>
-    <div v-if="confirmBurn" role="alertdialog" aria-label="burn private session" class="border-t border-line bg-bg p-4">
-      <p class="text-meta text-ink">Delete this private session and its messages for both people?</p>
-      <button class="min-h-11 px-4 text-danger" data-testid="confirm-action" @click="burn">Burn</button>
-      <button class="min-h-11 px-4 text-muted" @click="confirmBurn = false">Cancel</button>
-    </div>
+    <ConfirmDialog
+      v-if="confirmBurn"
+      title="Burn this private session?"
+      body="Delete this private session and its messages for both people?"
+      confirm-label="Burn"
+      @confirm="burn"
+      @cancel="confirmBurn = false"
+    />
     <ConfirmDialog
       v-if="pendingSwitch"
       title="End the current private session?"

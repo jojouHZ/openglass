@@ -22,10 +22,11 @@ import type { ConnState, PeerUser } from "./relay";
 import {
   usePrivateStore,
   type PrivateSession,
+  type PrivateEndReason,
   type PrivateStatus,
 } from "./store";
 
-export type { PrivateStatus } from "./store";
+export type { PrivateEndReason, PrivateStatus } from "./store";
 export type { ConnState, PeerUser } from "./relay";
 
 export type PrivateStoreInstance = ReturnType<typeof usePrivateStore>;
@@ -64,6 +65,9 @@ export interface PrivateInviteView {
   peerName: string;
   strict: boolean;
   burnOnRead: boolean;
+  /** this device has the peer's device pinned — accepting is allowed;
+   *  otherwise the host sends the user to the verification first */
+  verified: boolean;
 }
 
 export interface PrivateInvitesView {
@@ -77,6 +81,9 @@ export interface PrivateInvitesView {
   /** peers who declined our outgoing invite — busy means they were
    *  inside a live session, so "can't join right now" is honest */
   declined: readonly { peerId: string; peerName: string; busy: boolean }[];
+  /** why a session or invite with a peer ended without the user asking —
+   *  so nothing ends silently; dismissed with `dismissEnded` */
+  ended: readonly { peerId: string; peerName: string; reason: PrivateEndReason }[];
 }
 
 /** UI-safe view of one of the peer's published device keys — public
@@ -143,8 +150,14 @@ export interface PrivateRemote {
     text: string,
     opts?: { viewOnce?: boolean },
   ): Promise<void>;
-  markDisplayed(sessionId: string): void;
+  /** The reader tapped to open a view-once message: receipt it so the
+   *  sender's copy goes. Until then its text stays out of the view. */
+  openViewOnce(sessionId: string, messageId: string): void;
   purgeRead(sessionId: string): void;
+  /** The contact was removed: burn any session with the peer and forget
+   *  the device pin. Private trust must not outlive the contact. */
+  endPeer(peerId: string): void;
+  dismissEnded(peerId: string): void;
 
   // device verification (F7) — the ritual lives in the ordinary chat
   // window; the host renders safe snapshots, the core owns pins
@@ -184,7 +197,8 @@ function toSessionView(
     messages: s.messages.map((m) => ({
       id: m.id,
       fromMe: m.fromMe,
-      text: m.text,
+      // an unopened view-once message carries no text across the boundary
+      text: m.viewOnce && !m.fromMe && !m.read ? "" : m.text,
       ts: m.ts,
       viewOnce: !!m.viewOnce,
       read: !!m.read,
@@ -251,6 +265,7 @@ export function createPrivateRemote(
         peerName: s.peer.displayName ?? s.peer.tag ?? s.peer.id,
         strict: s.strict,
         burnOnRead: s.burnOnRead,
+        verified: store.pins.has(s.peer.id),
       })),
       outgoing: [...store.outgoingInvites],
       missed: [...store.missedInvites.entries()].map(([peerId, v]) => ({
@@ -261,6 +276,11 @@ export function createPrivateRemote(
         peerId,
         peerName: v.peerName,
         busy: v.busy,
+      })),
+      ended: [...store.ended.entries()].map(([peerId, v]) => ({
+        peerId,
+        peerName: v.peerName,
+        reason: v.reason,
       })),
     };
   }
@@ -376,8 +396,14 @@ export function createPrivateRemote(
     send(sessionId, text, opts) {
       return store.send(sessionId, text, opts);
     },
-    markDisplayed(sessionId) {
-      store.markDisplayed(sessionId);
+    openViewOnce(sessionId, messageId) {
+      store.openViewOnce(sessionId, messageId);
+    },
+    endPeer(peerId) {
+      store.endPeer(peerId);
+    },
+    dismissEnded(peerId) {
+      store.dismissEnded(peerId);
     },
     purgeRead(sessionId) {
       store.purgeRead(sessionId);

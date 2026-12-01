@@ -31,3 +31,19 @@ export function wirePrivateLifecycle(
   );
   addEventListener("pagehide", () => priv.stop());
 }
+
+type ContactsLike = { list: { user: { id: string } }[] };
+type PeerEnder = Pick<PrivateRemote, "endPeer">;
+
+/** Private trust must not outlive the contact: when a contact leaves the
+ *  list — removed by me or by them — burn any session with that peer and
+ *  forget the device pin. An added contact or the first load never counts. */
+export function wirePrivateContacts(priv: PeerEnder, contacts: ContactsLike): void {
+  watch(
+    () => contacts.list.map((c) => c.user.id),
+    (ids, before) => {
+      for (const id of before ?? []) if (!ids.includes(id)) priv.endPeer(id);
+    },
+  );
+}
+
