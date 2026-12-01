@@ -7,7 +7,7 @@
 
 import "fake-indexeddb/auto";
 import { createPinia, setActivePinia } from "pinia";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { RelayClient, type RelayEvent } from "./relay";
 import {
@@ -394,3 +394,76 @@ describe("PrivateRemote — device verification", () => {
     ).toBe(false);
   });
 });
+
+// BUG-9: a pin only means something while the pinned device is still in the
+// peer's directory. A revoked or replaced key must not keep showing "verified".
+describe("PrivateRemote — pin versus directory", () => {
+  function dsetup() {
+    setActivePinia(createPinia());
+    const store = usePrivateStore();
+    const dir = new FakeDir();
+    store.boot("/relay", () => "tok", new SilentRelay("/relay"), "me", dir as never);
+    return { store, remote: createPrivateRemote(store), dir };
+  }
+  async function pinned(keys: { keyId: string; publicKey: string }[]) {
+    const ctx = dsetup();
+    ctx.dir.keys = keys;
+    await ctx.store.ready;
+    await ctx.remote.startVerification(PEER.id);
+    await ctx.remote.confirmVerification(PEER.id);
+    return ctx;
+  }
+  const K1 = { keyId: "k1", publicKey: btoa("peer-pub-1") };
+
+  it("a pinned key that left the directory shows key-changed on its own", async () => {
+    const { store, remote, dir } = await pinned([K1]);
+    dir.keys = [];
+    const views: VerificationView[] = [];
+    remote.watchVerification(PEER.id, (v) => views.push(v));
+    await vi.waitFor(() => expect(views.at(-1)?.state).toBe("key-changed"));
+    await store.teardown();
+  });
+
+  it("a replaced key (same id, other material) shows key-changed", async () => {
+    const { store, remote, dir } = await pinned([K1]);
+    dir.keys = [{ keyId: "k1", publicKey: btoa("someone-else") }];
+    const views: VerificationView[] = [];
+    remote.watchVerification(PEER.id, (v) => views.push(v));
+    await vi.waitFor(() => expect(views.at(-1)?.state).toBe("key-changed"));
+    await store.teardown();
+  });
+
+  it("a pinned key still in the directory stays verified", async () => {
+    const { store, remote, dir } = await pinned([K1]);
+    dir.keys = [K1, { keyId: "k2", publicKey: btoa("peer-pub-2") }];
+    const views: VerificationView[] = [];
+    remote.watchVerification(PEER.id, (v) => views.push(v));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(views.at(-1)?.state).toBe("verified");
+    await store.teardown();
+  });
+
+  it("an unreachable directory keeps the pin as it is (no false alarm)", async () => {
+    const { store, remote, dir } = await pinned([K1]);
+    dir.listPeer = () => Promise.reject(new Error("offline")) as never;
+    const views: VerificationView[] = [];
+    remote.watchVerification(PEER.id, (v) => views.push(v));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(views.at(-1)?.state).toBe("verified");
+    await store.teardown();
+  });
+
+  it("the ritual picks the contact's most recent device on its own", async () => {
+    const { store, remote, dir } = dsetup();
+    dir.keys = [
+      { keyId: "old", publicKey: btoa("peer-old") },
+      { keyId: "new", publicKey: btoa("peer-new") },
+    ];
+    await store.ready;
+    await remote.startVerification(PEER.id);
+    await remote.confirmVerification(PEER.id);
+    expect(store.pins.get(PEER.id)?.keyId).toBe("new");
+    await store.teardown();
+  });
+});
+

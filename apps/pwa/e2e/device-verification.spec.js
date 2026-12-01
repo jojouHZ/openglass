@@ -53,7 +53,6 @@ test("device-pair ritual survives reload and authenticates a new volatile sessio
     for (const [page, peer, keyId] of [[a, seed.users.bob, bKeyId], [b, seed.users.alice, aKeyId]]) {
       await page.getByTestId("private-toggle").click();
       await expect(page.getByTestId("device-verification")).toBeVisible();
-      await page.getByTestId("verification-device").selectOption(keyId);
       await expect(page.getByTestId("verification-fingerprint")).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/chats/${seed.chatId}$`));
       expect((await command(page, "watchVerification", peer.id)).state).toBe("pending");
@@ -124,6 +123,46 @@ test("device-pair ritual survives reload and authenticates a new volatile sessio
     await expect.poll(async () => (await command(a, "watchVerification", seed.users.alice.id)).state).toBe("unverified");
     expect(await command(a, "watchActiveSessions")).toEqual([]);
     await command(a, "teardown");
+  } finally {
+    await aContext.close();
+    await bContext.close();
+  }
+});
+
+test("a revoked device key turns the contact's shield into 'key changed' (BUG-9)", async ({ browser }) => {
+  test.setTimeout(90000);
+  const aContext = await browser.newContext();
+  const bContext = await browser.newContext();
+  try {
+    const a = await aContext.newPage();
+    const b = await bContext.newPage();
+    const aKeyId = await signIn(a, seed.users.alice);
+    await signIn(b, seed.users.bob);
+    // both sides run the ritual; there is no device picker, the newest device is checked
+    for (const page of [a, b]) {
+      await page.getByTestId("private-toggle").click();
+      await expect(page.getByTestId("device-verification")).toBeVisible();
+      await expect(page.getByTestId("verification-device")).toHaveCount(0);
+      await expect(page.getByTestId("verification-fingerprint")).toBeVisible();
+    }
+    await a.getByTestId("verification-confirm").click();
+    await b.getByTestId("verification-confirm").click();
+    await b.reload();
+    await expect(b.getByTestId("private-toggle")).toBeVisible();
+    await expect.poll(async () => (await command(b, "watchVerification", seed.users.alice.id)).state).toBe("verified");
+
+    // Alice's device goes away (the server revokes keys on sign-out the same way)
+    const revoked = await a.request.delete(`/api/v1/users/me/identity-keys/${aKeyId}`, {
+      headers: { Authorization: `Bearer ${seed.users.alice.accessToken}` },
+    });
+    expect(revoked.status()).toBe(204);
+
+    // Bob sees it without opening any ritual
+    await b.reload();
+    await expect(b.getByTestId("private-toggle")).toBeVisible();
+    await expect.poll(async () => (await command(b, "watchVerification", seed.users.alice.id)).state).toBe("key-changed");
+    await command(a, "teardown");
+    await command(b, "teardown");
   } finally {
     await aContext.close();
     await bContext.close();

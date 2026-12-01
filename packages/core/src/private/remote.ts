@@ -216,7 +216,32 @@ export function createPrivateRemote(
   const verifFingerprint = new Map<string, SasFingerprint>();
   const verifDevices = new Map<string, VerificationDeviceView[]>();
   const verifRequests = new Map<string, symbol>();
+  /** per-peer answer of the last directory check — does the pinned key still
+   *  exist in the peer's published keys? Throttled; unknown = not missing. */
+  const dirCheck = new Map<string, { at: number; missing: boolean }>();
+  const DIR_CHECK_TTL_MS = 30_000;
   let verificationGeneration = store.generation;
+
+  /** A pin only means something while the pinned device is still published.
+   *  Fail soft: an unreachable directory leaves the pin as it is. */
+  async function checkDirectory(peerId: string): Promise<void> {
+    await store.ready;
+    const pin = store.pins.get(peerId);
+    if (!pin || !store.directory) return;
+    const seen = dirCheck.get(peerId);
+    if (seen && Date.now() - seen.at < DIR_CHECK_TTL_MS) return;
+    const generation = store.generation;
+    dirCheck.set(peerId, { at: Date.now(), missing: seen?.missing ?? false });
+    try {
+      const keys = await store.listPeerKeys(peerId);
+      if (generation !== store.generation) return;
+      const missing = !keys.some((k) => k.keyId === pin.keyId && k.publicKey === pin.publicKey);
+      dirCheck.set(peerId, { at: Date.now(), missing });
+      emit();
+    } catch {
+      /* directory unreachable — no false alarm */
+    }
+  }
 
   function invitesView(): PrivateInvitesView {
     return {
@@ -251,7 +276,7 @@ export function createPrivateRemote(
           ? "verified"
           : "key-changed";
     } else if (pin) {
-      state = "verified";
+      state = dirCheck.get(peerId)?.missing ? "key-changed" : "verified";
     }
     return {
       peerId,
@@ -268,6 +293,7 @@ export function createPrivateRemote(
       verifFingerprint.clear();
       verifDevices.clear();
       verifRequests.clear();
+      dirCheck.clear();
     }
     for (const [peerId, subs] of sessionSubs) {
       const view = toSessionView(store.sessionByPeer(peerId));
@@ -365,6 +391,7 @@ export function createPrivateRemote(
       }
       subs.add(cb);
       cb(verificationView(peerId));
+      void checkDirectory(peerId);
       return () => {
         subs.delete(cb);
         if (!subs.size) verifSubs.delete(peerId);
@@ -385,7 +412,8 @@ export function createPrivateRemote(
       const identity = store.identity;
       const keys = await store.listPeerKeys(peerId);
       if (!current()) return;
-      const key = keyId ? keys.find((k) => k.keyId === keyId) : keys[0];
+      // no device picker: the newest published device (the server lists oldest first)
+      const key = keyId ? keys.find((k) => k.keyId === keyId) : keys[keys.length - 1];
       const fingerprint = key ? await sasFingerprint(identity.pubB64, key.publicKey) : null;
       if (!current()) return;
       verifDevices.set(peerId, keys.map((k) => ({
@@ -414,6 +442,7 @@ export function createPrivateRemote(
       });
       if (generation !== store.generation || verifPending.get(peerId) !== pending) return;
       verifPending.delete(peerId);
+      dirCheck.delete(peerId);
       emit();
     },
     rejectVerification(peerId) {
