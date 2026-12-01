@@ -67,17 +67,16 @@ test("a live session survives leaving the chat, asks before ending, and dies wit
 test("an invite from a peer this device has not verified is explained, and the inviter is told only that no session started", async ({
   browser,
 }) => {
-  const { alice, carol } = seed.users;
-  const setup = await browser.newContext();
-  await ensureMutual(setup.request, alice, carol);
-  const chat = await directChat(setup.request, alice, carol);
-  await setup.close();
-
+  // the seeded Alice-Bob chat: no other spec leaves a pending invite for this
+  // pair (a stale invite would be delivered to the fresh page and hide the
+  // invite button)
+  const { alice, bob } = seed.users;
+  const chat = seed.chatId;
   const A = await openPage(browser, alice, `/chats/${chat}`);
-  const C = await openPage(browser, carol, `/chats/${chat}`);
+  const C = await openPage(browser, bob, `/chats/${chat}`);
   for (const p of [A, C]) await expect(p.page.getByTestId("private-toggle")).toBeVisible({ timeout: 60000 });
 
-  // only Alice verifies Carol's device; Carol never verifies Alice's
+  // only Alice verifies Bob's device; Bob never verifies Alice's
   await A.page.getByTestId("private-toggle").click();
   await expect(A.page.getByTestId("verification-fingerprint")).toBeVisible();
   await A.page.getByTestId("verification-confirm").click();
@@ -87,12 +86,12 @@ test("an invite from a peer this device has not verified is explained, and the i
   await A.page.getByTestId("start-private").click();
   await A.page.getByTestId("sheet-start").click();
 
-  // Carol is not offered Accept: the card sends her to the verification
+  // Bob is not offered Accept: the card sends her to the verification
   await expect(C.page.getByTestId("private-invite-card")).toBeVisible({ timeout: 20000 });
   await expect(C.page.getByTestId("private-accept")).toHaveCount(0);
   await expect(C.page.getByTestId("private-invite-verify")).toBeVisible();
 
-  // she declines; Alice learns nothing about why
+  // he declines; Alice learns nothing about why
   await C.page.getByTestId("private-decline").click();
   await expect(A.page.getByTestId("invite-waiting")).toHaveCount(0, { timeout: 20000 });
   await expect(A.page.getByTestId("private-declined")).toContainText("couldn't start");
