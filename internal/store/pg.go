@@ -258,7 +258,12 @@ func (p *PG) RotateSessionRefresh(ctx context.Context, sessionID string, newHash
 }
 
 func (p *PG) RevokeSession(ctx context.Context, sessionID string) error {
-	tag, err := p.pool.Exec(ctx,
+	tx, err := p.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	tag, err := tx.Exec(ctx,
 		`UPDATE sessions SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL`,
 		sessionID)
 	if err != nil {
@@ -267,7 +272,13 @@ func (p *PG) RevokeSession(ctx context.Context, sessionID string) error {
 	if tag.RowsAffected() == 0 {
 		return ErrNotFound
 	}
-	return nil
+	// the session's device keys end with it
+	if _, err := tx.Exec(ctx,
+		`UPDATE device_identity_keys SET revoked_at = now()
+		  WHERE session_id = $1 AND revoked_at IS NULL`, sessionID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (p *PG) SessionActive(ctx context.Context, sessionID string) (bool, error) {

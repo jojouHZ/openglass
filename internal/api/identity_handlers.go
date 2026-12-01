@@ -66,7 +66,7 @@ func (s *Server) putIdentityKey(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, "label max 64 chars", map[string]any{"label": "max 64"})
 		return
 	}
-	k, err := s.store.PutIdentityKey(r.Context(), userID(r), body.KeyID, body.PublicKey, body.Label)
+	k, err := s.store.PutIdentityKey(r.Context(), userID(r), sessionID(r), body.KeyID, body.PublicKey, body.Label)
 	if errors.Is(err, store.ErrConflict) {
 		conflict(w, "keyId already used for a different key", nil)
 		return

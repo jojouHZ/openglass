@@ -35,9 +35,13 @@ type Mem struct {
 
 // identityKeyRow — a published key plus its revoke flag (soft-delete).
 type identityKeyRow struct {
-	k       IdentityKey
-	revoked bool
+	k         IdentityKey
+	sessionID string
+	lastSeen  time.Time
+	revokedAt *time.Time
 }
+
+func (r *identityKeyRow) revoked() bool { return r.revokedAt != nil }
 
 type invite struct {
 	usesLeft int
@@ -313,6 +317,14 @@ func (m *Mem) RevokeSession(_ context.Context, sessionID string) error {
 	}
 	now := time.Now()
 	s.revokedAt = &now
+	// the session's device keys end with it
+	for _, keys := range m.identityKeys {
+		for _, row := range keys {
+			if row.sessionID == sessionID && !row.revoked() {
+				row.revokedAt = &now
+			}
+		}
+	}
 	return nil
 }
 
