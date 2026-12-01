@@ -115,6 +115,19 @@ Consequences, honestly:
   as an unknown new device; private sessions with it are blocked until it
   is verified. A pinned key that *itself* changes for a known device is
   treated the same (prominent banner, re-verification required).
+- **Session lifecycle**: a private session never ends silently. Contact
+  removal (by either side) burns any live or pending session with that peer
+  and forgets its device pin, on both devices. A failed handshake, or an
+  invite from a peer this device has not verified, ends with a plain
+  reason and the next step shown to the local user (verify the device, or
+  "no longer a contact"); the other side only ever learns that no session
+  could start, never *why* (no oracle on the pin state). A live session is
+  restored when the chat is opened again, and turning the layer off with a
+  live session asks first, exactly like "Burn session".
+- **View-once**: the receiver gets a closed placeholder. Nothing is
+  receipted, and no text crosses the host boundary, until the reader taps
+  to open it; the receipt then removes the sender's copy, and closing or
+  leaving the screen removes the reader's.
 - **Key lifecycle**: a published key is bound to the session that published
   it and ends with it (sign-out, session revoke); at most five stay active per
   user, keys idle for 30 days are revoked and revoked rows are deleted after
