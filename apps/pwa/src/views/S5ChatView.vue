@@ -51,6 +51,9 @@ const DeviceVerification = privateEnabled
 const PrivateChatSurface = privateEnabled
   ? defineAsyncComponent(() => import("../components/private/PrivateChatSurface.vue"))
   : null;
+const PrivateBubble = privateEnabled
+  ? defineAsyncComponent(() => import("../components/private/PrivateBubble.vue"))
+  : null;
 const PrivateSwitch = privateEnabled
   ? defineAsyncComponent(() => import("../components/private/PrivateSwitch.vue"))
   : null;
@@ -567,7 +570,7 @@ watch(
   <main
     v-else
     class="relative flex h-full flex-col overflow-hidden"
-    :class="{ 'private-mode': privateLayer, 'pv-pattern': privateLayer }"
+    :class="{ 'private-mode': privateLayer }"
   >
     <!-- header -->
     <div class="flex items-center gap-3 border-b border-line bg-card px-4 pb-3 pt-8">
@@ -720,6 +723,7 @@ watch(
 
     <!-- messages -->
     <div ref="scrollEl" class="min-h-0 flex-1 overflow-y-auto px-6 py-4" data-testid="msg-scroll" @scroll="onScroll">
+      <div data-testid="public-segment" :class="{ 'pv-dim': privateLayer && privSession }">
       <div v-if="win.loading && !win.messages.length" class="py-8 text-center text-meta text-muted">
         loading…
       </div>
@@ -854,10 +858,11 @@ watch(
           </div>
         </div>
       </template>
+      </div>
       <!-- private segment: appended to the SAME timeline — private
            messages never enter the chats store or /messages history;
            they are rendered straight from the remote snapshot -->
-      <template v-if="privateLayer">
+      <div v-if="privateLayer" class="pv-pattern pv-focus -mx-6 px-6" data-testid="private-segment">
         <div v-if="privSession" class="flex items-center gap-3 py-3" data-testid="private-divider">
           <span class="h-px flex-1 bg-line" />
           <span class="rounded-pill bg-pv px-3 py-1 text-sub font-medium text-pv-fg">
@@ -873,37 +878,15 @@ watch(
           >
             no private messages — nothing is saved
           </div>
-          <div
+          <component
+            :is="PrivateBubble"
             v-for="message in privSession?.messages ?? []"
             :key="message.id"
-            class="mb-2 flex"
-            :class="message.fromMe ? 'justify-end' : 'justify-start'"
-          >
-            <div
-              class="max-w-[80%] whitespace-pre-wrap break-words rounded-card px-3 py-2 text-msg"
-              :class="message.fromMe ? 'bg-bubble-own text-own-fg' : 'border border-line bg-bubble-in text-in-fg'"
-            >
-              <svg viewBox="0 0 24 24" class="mr-1.5 inline-block size-3 align-[-2px] opacity-70" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><button
-                v-if="message.viewOnce && !message.fromMe && !message.read"
-                type="button"
-                class="min-h-11 text-left"
-                data-testid="viewonce-locked"
-                @click="privSession && privateRemote?.openViewOnce(privSession.sessionId, message.id)"
-              >view once · tap to open</button>
-              <template v-else>
-                {{ message.text }}<span v-if="message.viewOnce" class="ml-2 text-micro">view once</span>
-                <button
-                  v-if="message.viewOnce && !message.fromMe"
-                  type="button"
-                  class="ml-2 min-h-11 px-2 text-micro text-muted underline"
-                  data-testid="viewonce-close"
-                  @click="privSession && privateRemote?.purgeRead(privSession.sessionId)"
-                >close</button>
-              </template>
-            </div>
-          </div>
+            :message="message"
+            :session-id="privSession!.sessionId"
+          />
         </div>
-      </template>
+      </div>
       <div
         v-if="!win.loading && !win.messages.length && !win.loadError && !privSession"
         class="py-8 text-center text-meta text-muted"
