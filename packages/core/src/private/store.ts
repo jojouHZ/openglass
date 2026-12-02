@@ -34,8 +34,11 @@ import {
   type DeviceIdentity,
 } from "./identity";
 import { IdentityDirectory } from "./directory";
-import { getPin, listPins, savePin, type DevicePin } from "./pins";
+import { deletePin, getPin, listPins, savePin, type DevicePin } from "./pins";
 import { RelayClient, type ConnState, type PeerUser, type RelayEvent } from "./relay";
+
+/** Why a private session or invite ended without the user asking for it. */
+export type PrivateEndReason = "not-verified" | "key-changed" | "contact-removed";
 
 export type PrivateStatus =
   | "inviting" // we sent relay.invite, waiting for accept
@@ -111,6 +114,10 @@ export const usePrivateStore = defineStore("private", {
     /** peers who declined our outgoing invite — busy = they were in a
      *  live session; cleared when we invite that peer again */
     declinedOutgoing: new Map<string, { peerName: string; busy: boolean }>(),
+    /** why the last session or invite with a peer could not go on —
+     *  volatile notes so a session never ends silently; cleared when the
+     *  peer is invited again, dismissed, or the module stops */
+    ended: new Map<string, { peerName: string; reason: PrivateEndReason; at: number }>(),
     relayState: "offline" as ConnState,
     reconnectTimer: null as ReturnType<typeof setTimeout> | null,
     reconnectDelay: 1000,
@@ -487,7 +494,13 @@ export const usePrivateStore = defineStore("private", {
       const generation = this.generation;
       const client = this.client;
       void (async () => {
-        if (!(await this.pinned(peer.id)) || generation !== this.generation || this.client !== client) return;
+        const isPinned = await this.pinned(peer.id);
+        if (generation !== this.generation || this.client !== client) return;
+        if (!isPinned) {
+          this.markEnded(peer, "not-verified");
+          return;
+        }
+        this.ended.delete(peer.id);
         // a stale invite elsewhere must never materialize into a second
         // live session later — silently drop our other pending invites
         this.cancelOutgoingExcept(peer.id);
@@ -509,7 +522,17 @@ export const usePrivateStore = defineStore("private", {
       const client = this.client;
       void (async () => {
         const s = this.sessions.get(sessionId);
-        if (!s || !(await this.pinned(s.peer.id)) || generation !== this.generation || this.client !== client || this.sessions.get(sessionId) !== s) return;
+        if (!s) return;
+        const isPinned = await this.pinned(s.peer.id);
+        if (generation !== this.generation || this.client !== client || this.sessions.get(sessionId) !== s) return;
+        if (!isPinned) {
+          // never a silent no-op: the inviter gets a plain decline (it looks
+          // like any other), we get a note saying why
+          this.decline(sessionId);
+          this.markEnded(s.peer, "not-verified");
+          return;
+        }
+        this.ended.delete(s.peer.id);
         // fail closed on the one-connection rule: a live session may
         // have appeared after the invite arrived — decline busy instead
         // of stacking a second connection
@@ -656,9 +679,12 @@ export const usePrivateStore = defineStore("private", {
         (await verifyIdentitySignature(peerIdent, fromB64(peerRawPub), peerSig));
       if (generation !== this.generation || this.sessions.get(sessionId) !== s || s.ownKeys !== ownKeys) return;
       if (!ok) {
+        // close WITH a reason and tell the peer, so neither side waits on a
+        // session that will never start
         s.status = "closed";
         this.wipeSessionSecrets(s);
-        this.notify();
+        this.client?.burn(sessionId);
+        this.markEnded(s.peer, pin ? "key-changed" : "not-verified");
         return;
       }
       const sessionKey = await deriveSessionKey(ownKeys, peerRawPub);
@@ -768,24 +794,20 @@ export const usePrivateStore = defineStore("private", {
       this.notify();
     },
 
-    /** The UI displayed these messages — receipt the peer's view-once
-     *  ones. Called from S12 render, NOT from decrypt: a receipt means
-     *  "human saw it", and the server must not learn read timing. */
-    markDisplayed(sessionId: string): void {
+    /** The reader opened one view-once message (tap to open) — receipt it,
+     *  so the sender's copy goes. Arriving or rendering is not seeing: the
+     *  host calls this only on an explicit human action, and the server
+     *  must not learn read timing from decrypt. */
+    openViewOnce(sessionId: string, messageId: string): void {
       const s = this.sessions.get(sessionId);
       if (!s?.sessionKey || !this.client) return;
-      const ids: string[] = [];
-      for (const m of s.messages) {
-        if (!m.fromMe && m.viewOnce && !m.read) {
-          m.read = true;
-          ids.push(m.id);
-        }
-      }
-      if (!ids.length) return;
+      const m = s.messages.find((x) => x.id === messageId);
+      if (!m || m.fromMe || !m.viewOnce || m.read) return;
+      m.read = true;
       this.notify();
       const generation = this.generation;
       const client = this.client;
-      void encryptEnvelope(s.sessionKey, { k: "r", ids })
+      void encryptEnvelope(s.sessionKey, { k: "r", ids: [m.id] })
         .then((env) => {
           if (generation === this.generation && this.client === client && this.sessions.get(sessionId) === s && s.sessionKey) {
             client.sendEnvelope(sessionId, encodeEnv(env));
@@ -811,6 +833,52 @@ export const usePrivateStore = defineStore("private", {
         s.status = "verified";
         this.notify();
       }
+    },
+
+    /** Record why a session/invite with `peer` ended, for the host to show. */
+    markEnded(
+      peer: { id: string; displayName?: string | null; tag?: string | null },
+      reason: PrivateEndReason,
+    ): void {
+      this.ended.set(peer.id, {
+        peerName: peer.displayName ?? peer.tag ?? peer.id,
+        reason,
+        at: Date.now(),
+      });
+      this.notify();
+    },
+
+    dismissEnded(peerId: string): void {
+      if (this.ended.delete(peerId)) this.notify();
+    },
+
+    /** The contact is gone: private trust must not outlive it. Burn any live
+     *  or pending session with the peer, drop notes and invites, forget the
+     *  device pin (memory and storage). A note is left only if a session
+     *  existed — the archive line already tells the rest. */
+    endPeer(peerId: string): void {
+      const mine = [...this.sessions.values()].filter((x) => x.peer.id === peerId);
+      for (const s of mine) {
+        if (s.status === "incoming") this.decline(s.id);
+        else if (s.status === "inviting") this.dropSession(s.id);
+        else this.burn(s.id);
+      }
+      this.pendingInvites.delete(peerId);
+      this.missedInvites.delete(peerId);
+      this.declinedOutgoing.delete(peerId);
+      this.pins.delete(peerId);
+      const owner = this.meUserId;
+      const generation = this.generation;
+      if (owner) {
+        const previous = this.storageWork;
+        this.storageWork = (async () => {
+          await previous;
+          if (generation !== this.generation) return;
+          await deletePin(owner, peerId);
+        })();
+      }
+      if (mine.length) this.markEnded(mine[0].peer, "contact-removed");
+      else this.notify();
     },
 
     burn(sessionId: string): void {
@@ -869,6 +937,7 @@ export const usePrivateStore = defineStore("private", {
       this.pendingInvites.clear();
       this.missedInvites.clear();
       this.declinedOutgoing.clear();
+      this.ended.clear();
       this.identity = null;
       this.pins.clear();
       this.meUserId = "";

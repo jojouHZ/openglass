@@ -5,6 +5,7 @@ import "fake-indexeddb/auto";
 import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
 
+import { getPin } from "./pins";
 import { RelayClient, type RelayEvent } from "./relay";
 import { usePrivateStore, type PrivateSession } from "./store";
 
@@ -586,7 +587,7 @@ describe("private store — session lifecycle", () => {
     expect(sa.client).not.toBeNull();
   });
 
-  it("view-once: display receipts burn the sender's copy, exit purges ours", async () => {
+  it("view-once: nothing is receipted until the reader opens it; opening burns the sender's copy, leaving purges ours", async () => {
     const { sa, sb, ra, rb } = await twoParties();
     established(ra, "s1", USER_B);
     established(rb, "s1", USER_A);
@@ -599,15 +600,23 @@ describe("private store — session lifecycle", () => {
     expect(b.messages).toHaveLength(2);
     expect(b.messages[1].viewOnce).toBe(true);
 
-    // render: receipt goes out for the flagged message only
-    sb.markDisplayed("s1");
+    // arriving is not seeing: no receipt, the sender keeps its copy
+    expect(b.messages[1].read).toBeFalsy();
+    expect(sa.sessions.get("s1")!.messages.map((m) => m.text)).toContain("read me once");
+
+    // only an ordinary message id, or the reader's own, opens nothing
+    sb.openViewOnce("s1", b.messages[0].id);
+    await flush();
+    expect(b.messages[0].read).toBeFalsy();
+
+    // the reader opens it: receipt goes out, the sender's copy is gone
+    sb.openViewOnce("s1", b.messages[1].id);
     await flush();
     expect(b.messages[1].read).toBe(true);
     const a = sa.sessions.get("s1")!;
-    // sender's view-once copy is gone, the ordinary one stays
     expect(a.messages.map((m) => m.text)).toEqual(["ordinary"]);
 
-    // reader keeps it for this view; leaving the screen purges it
+    // visible while open; leaving purges it
     expect(b.messages.map((m) => m.text)).toContain("read me once");
     sb.purgeRead("s1");
     expect(b.messages.map((m) => m.text)).toEqual(["ordinary"]);
@@ -774,3 +783,58 @@ describe("private session — type surface", () => {
     expect(s.sas).toBeNull();
   });
 });
+
+// S3: a private session never ends silently and never outlives its premises
+describe("private-session lifecycle (BUG-24, 10, 11)", () => {
+  it("removing the contact burns the live session, forgets the pin and leaves a note", async () => {
+    const { sa, ra, rb } = await twoParties();
+    established(ra, "s1", USER_B);
+    established(rb, "s1", USER_A);
+    await flush();
+    expect(sa.hasLiveSession).toBe(true);
+
+    sa.endPeer(USER_B.id);
+    await flush();
+    expect(ra.sent.some((f) => f.type === "relay.burn")).toBe(true);
+    expect(sa.hasLiveSession).toBe(false);
+    expect(sa.pins.has(USER_B.id)).toBe(false);
+    expect(await getPin(USER_A.id, USER_B.id)).toBeUndefined();
+    expect(sa.ended.get(USER_B.id)?.reason).toBe("contact-removed");
+  });
+
+  it("removing a contact with no session leaves no note, only the pin goes", async () => {
+    const { sa } = await twoParties();
+    sa.endPeer(USER_B.id);
+    await flush();
+    expect(sa.pins.has(USER_B.id)).toBe(false);
+    expect(sa.ended.has(USER_B.id)).toBe(false);
+  });
+
+  it("an invite from an unverified peer is declined and explained, never silently dropped", async () => {
+    const { sb, rb } = await twoParties();
+    sb.pins.delete(USER_A.id);
+    rb.emit({
+      type: "relay.invite",
+      data: { sessionId: "s9", from: USER_A, strict: false, burnOnRead: false, ttlSeconds: 60 },
+    } as RelayEvent);
+    sb.accept("s9");
+    await flush();
+    expect(rb.sent.some((f) => f.type === "relay.decline")).toBe(true);
+    expect(rb.sent.some((f) => f.type === "relay.accept")).toBe(false);
+    expect(sb.ended.get(USER_A.id)?.reason).toBe("not-verified");
+  });
+
+  it("a handshake that fails the pin closes the session WITH a reason and tells the peer", async () => {
+    const { sa, sb, ra, rb } = await twoParties();
+    // Bob's pin of Alice is stale: it names some other key
+    sb.pins.set(USER_A.id, { ...sb.pins.get(USER_A.id)!, publicKey: btoa("an old key of alice") });
+    established(ra, "s1", USER_B);
+    established(rb, "s1", USER_A);
+    await flush(150);
+    expect(sb.hasLiveSession).toBe(false);
+    expect(sb.ended.get(USER_A.id)?.reason).toBe("key-changed");
+    expect(rb.sent.some((f) => f.type === "relay.burn")).toBe(true);
+    expect(sa.hasLiveSession).toBe(false);
+  });
+});
+

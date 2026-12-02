@@ -8,6 +8,7 @@ import {
   createApiClient,
   PRIVATE_REMOTE_KEY,
   useChatsStore,
+  useContactsStore,
   useSessionStore,
 } from "@openglass/core";
 
@@ -54,7 +55,7 @@ async function bootstrap() {
     const { createPrivateRemoteFor } = await import(
       "@openglass/core/private/remote"
     );
-    const { wirePrivateLifecycle } = await import("./privateBoot");
+    const { wirePrivateContacts, wirePrivateLifecycle } = await import("./privateBoot");
     // the host sees only the facade — even bootstrap wiring goes through
     // the contract; the store instance never crosses the MFE boundary
     const remote = createPrivateRemoteFor(pinia);
@@ -68,6 +69,7 @@ async function bootstrap() {
       "/api/v1",
     );
     wirePrivateLifecycle(remote, session);
+    wirePrivateContacts(remote, useContactsStore(pinia));
   }
 
   app.use(createAppRouter());

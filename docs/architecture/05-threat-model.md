@@ -44,6 +44,8 @@ Two honest scoping conditions, no asterisks:
 | Attachment access by non-members | Member-gated download; **404 not 403** — existence privacy | implemented |
 | Client-forged MIME/extension | Server-side sniffing; `X-Content-Type-Options: nosniff`; stored under generated IDs | implemented |
 | Replay / duplicate sends | `clientNonce` idempotent send | implemented |
+| Private trust surviving a removed contact | The host ends the peer when a contact leaves the list: live/pending sessions are burned on both sides and the device pin is deleted | implemented |
+| Pin-state oracle through invite outcomes | An unverified or mismatched invite is declined/burned without a reason on the wire; the reason is shown only to the local user | implemented |
 | OTP brute force | Argon2id hash at rest, attempt limit per challenge, resend cooldown per requesting client | implemented |
 | OTP lock-out of an address owner by a stranger | Every request opens its own challenge (id returned only to the requester); attempts, cooldown and the per-address rate bucket are per challenge / per client; a flood is refused at five pending codes rather than evicting the owner's. Residual: a botnet of distinct clients can still fill the five slots for ten minutes, the client address is the TCP peer unless the peer is listed in `OPENGLASS_TRUSTED_PROXIES`, in which case the rightmost untrusted `X-Forwarded-For` hop is used; the production compose file trusts the Docker network where Caddy runs | implemented |
 | Stolen refresh token | Refresh rotation; server stores sha256(refresh) only | implemented |
