@@ -123,7 +123,7 @@ describe("private session settings sheet", () => {
     expect(wrapper.text()).toContain("can't read messages");
     await wrapper.get('[data-testid="sheet-start"]').trigger("click");
     expect(wrapper.emitted("start")).toEqual([[{ ttlSeconds: 300, strict: false }]]);
-    expect(JSON.parse(localStorage.getItem("og.private.prefs")!)).toEqual({ ttlSeconds: 300, strict: false, pattern: true });
+    expect(JSON.parse(localStorage.getItem("og.private.prefs")!)).toEqual({ ttlSeconds: 300, strict: false });
     wrapper.unmount();
     localStorage.clear();
   });
@@ -134,3 +134,50 @@ describe("private session settings sheet", () => {
     localStorage.clear();
   });
 });
+
+// BUG-20, 28, 29: the composer is one line tall when empty, grows by itself up
+// to a limit, has no manual resize handle, and the view-once switch really
+// moves and reads as a switch.
+describe("private composer", () => {
+  it("is a single 44px line with a small radius and no resize handle", () => {
+    const { wrapper } = setup();
+    const input = wrapper.get('[data-testid="priv-input"]');
+    expect(input.attributes("rows")).toBe("1");
+    expect(input.classes()).toEqual(expect.arrayContaining(["resize-none", "min-h-11", "rounded-lg"]));
+    wrapper.unmount();
+  });
+
+  it("grows with its content and stops at the limit", async () => {
+    const { wrapper } = setup();
+    const el = wrapper.get('[data-testid="priv-input"]').element as HTMLTextAreaElement;
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 100 });
+    await wrapper.get('[data-testid="priv-input"]').setValue("a\nb\nc");
+    await flushPromises();
+    expect(el.style.height).toBe("100px");
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 900 });
+    await wrapper.get('[data-testid="priv-input"]').setValue("a\nb\nc\nd");
+    await flushPromises();
+    expect(el.style.height).toBe("160px");
+    await wrapper.get('[data-testid="priv-input"]').setValue("");
+    await flushPromises();
+    Object.defineProperty(el, "scrollHeight", { configurable: true, value: 0 });
+    await wrapper.get('[data-testid="priv-input"]').setValue("");
+    expect(Number.parseInt(el.style.height, 10)).toBeGreaterThanOrEqual(44);
+    wrapper.unmount();
+  });
+
+  it("the view-once switch is as tall as the input, moves its thumb and turns red when on", async () => {
+    const { wrapper } = setup();
+    const toggle = wrapper.get('[data-testid="view-once-toggle"]');
+    expect(toggle.classes()).toContain("h-11");
+    expect(toggle.attributes("aria-checked")).toBe("false");
+    expect(toggle.classes()).toContain("justify-end");
+    await toggle.trigger("click");
+    expect(toggle.attributes("aria-checked")).toBe("true");
+    expect(toggle.classes()).toContain("justify-start");
+    expect(toggle.classes()).not.toContain("justify-end");
+    expect(toggle.classes()).toContain("bg-danger");
+    wrapper.unmount();
+  });
+});
+

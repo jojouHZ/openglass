@@ -1,18 +1,17 @@
 // Copyright (C) 2025 OpenGlass contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { Flame } from "lucide-vue-next";
 import { api, useChatsStore } from "@openglass/core";
 import type { ConnState, PrivateInviteView, PrivateSessionView, VerificationView } from "@openglass/core/private/remote";
 import { usePrivateRemote } from "../../privateRemote";
 import ConfirmDialog from "../ConfirmDialog.vue";
-import PrivateSheet from "./PrivateSheet.vue";
 import { useSessionGuard } from "./useSessionGuard";
 import "../../styles/private.css";
 
 const props = defineProps<{ peerId: string; peerName: string; blocked: boolean }>();
-const emit = defineEmits<{ verify: [] }>();
+const emit = defineEmits<{ verify: []; leave: [] }>();
 const remote = usePrivateRemote();
 const session = shallowRef<PrivateSessionView | null>(null);
 const incoming = shallowRef<PrivateInviteView | null>(null);
@@ -20,8 +19,19 @@ const verification = shallowRef<VerificationView | null>(null);
 const relay = ref<ConnState>("offline");
 const outgoing = ref(false);
 const text = ref("");
+const input = ref<HTMLTextAreaElement | null>(null);
+// one line (44px) when empty, grows with the text up to a limit, never by hand
+const MIN_PX = 44;
+const MAX_PX = 160;
+function grow() {
+  const el = input.value;
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(Math.max(el.scrollHeight, MIN_PX), MAX_PX)}px`;
+}
+watch(text, () => void nextTick(grow));
+onMounted(grow);
 const viewOnce = ref(false);
-const sheetOpen = ref(false);
 const busy = ref(false);
 const error = ref("");
 const confirmBurn = ref(false);
@@ -87,10 +97,9 @@ async function send() {
   }
 }
 
-function start(opts: { ttlSeconds: number; strict: boolean }) {
-  requestOrConfirm(() => {
-    if (enabled.value) remote.startInvite({ id: props.peerId, displayName: props.peerName }, opts);
-  });
+function cancelInvite() {
+  remote.cancelInvite(props.peerId);
+  emit("leave");
 }
 function accept() {
   requestOrConfirm(() => {
@@ -112,7 +121,7 @@ function burn() {
   >
     <div class="flex flex-wrap items-center gap-3 px-4 py-2 text-meta text-muted">
       <span class="flex-1">Private · ephemeral · {{ relay }}</span>
-      <button class="min-h-11 px-3 text-ink" data-testid="reverify-device" @click="emit('verify')">Verify device</button>
+      <button v-if="!trusted" class="min-h-11 px-3 text-ink" data-testid="reverify-device" @click="emit('verify')">Verify device</button>
       <button v-if="session" class="min-h-11 px-3 text-danger" data-testid="burn-btn" @click="confirmBurn = true">Burn session</button>
     </div>
     <p v-if="blocked" class="px-4 py-2 text-meta text-danger">Messaging is off — you are no longer contacts.</p>
@@ -125,11 +134,11 @@ function burn() {
     <div v-else-if="outgoing" class="px-4 py-3" data-testid="invite-waiting">
       <p class="text-msg text-ink">Waiting for {{ peerName }}…</p>
       <p class="text-meta text-muted" data-testid="timeline-invite">invite sent · the server sees only opaque envelopes</p>
-      <button class="min-h-11 px-4 text-muted" @click="remote.cancelInvite(peerId)">Cancel invite</button>
+      <button class="min-h-11 px-4 text-muted" data-testid="invite-cancel" @click="cancelInvite">Cancel invite</button>
     </div>
-    <div v-else-if="!session" class="px-4 py-3">
-      <button class="min-h-11 rounded-pill bg-primary px-4 text-meta text-primary-foreground disabled:opacity-40" :disabled="!enabled" data-testid="start-private" @click="sheetOpen = true">Invite to private session</button>
-      <PrivateSheet v-model:open="sheetOpen" @start="start" />
+    <div v-else-if="!session" class="px-4 py-3" data-testid="private-idle">
+      <p class="text-meta text-muted">No private session right now.</p>
+      <button class="min-h-11 px-4 text-ink" data-testid="private-leave" @click="emit('leave')">Back to public chat</button>
     </div>
     <p v-if="session?.status === 'exchanging'" class="px-4 py-3 text-meta text-muted" role="status">Checking signed session keys…</p>
     <p v-if="session?.peerOfflineUntil" class="px-4 py-2 text-meta text-muted">Peer offline — session may expire.</p>
@@ -143,22 +152,22 @@ function burn() {
         role="switch"
         :aria-checked="viewOnce"
         aria-label="view once"
-        class="flex h-11 w-7 shrink-0 flex-col items-center justify-between rounded-full border py-1.5 transition-colors"
-        :class="viewOnce ? 'border-primary bg-primary' : 'border-line bg-soft'"
+        class="flex h-11 w-7 shrink-0 flex-col items-center rounded-full border p-1 transition-all"
+        :class="viewOnce ? 'justify-start border-danger bg-danger' : 'justify-end border-line bg-soft'"
         data-testid="view-once-toggle"
         @click="viewOnce = !viewOnce"
       >
         <span
-          class="grid size-5 place-items-center rounded-full transition-colors"
-          :class="viewOnce ? 'bg-primary-foreground text-primary' : 'bg-card text-muted'"
+          class="grid size-5 place-items-center rounded-full transition-all"
+          :class="viewOnce ? 'bg-bg text-danger' : 'bg-card text-muted'"
         >
-          <Flame class="size-3" :stroke-width="2" />
+          <Flame class="size-3" :stroke-width="2.25" />
         </span>
       </button>
       <span v-else class="grid h-11 w-7 shrink-0 place-items-center text-muted" title="verify device first" data-testid="view-once-lock">
         <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </span>
-      <textarea v-model="text" class="min-h-11 min-w-0 flex-1 rounded-control border border-line bg-bg px-3 py-2 text-[16px] text-ink" :disabled="!canSend || busy" aria-label="private message" placeholder="Private message" data-testid="priv-input" @input="pingTyping" />
+      <textarea ref="input" v-model="text" rows="1" class="min-h-11 max-h-40 min-w-0 flex-1 resize-none rounded-lg border border-line bg-bg px-3 py-[9px] text-[16px] leading-6 text-ink" :disabled="!canSend || busy" aria-label="private message" placeholder="Private message" data-testid="priv-input" @input="pingTyping" />
       <button class="min-h-11 rounded-pill bg-primary px-4 text-meta text-primary-foreground disabled:opacity-40" :disabled="!canSend || busy || !text.trim()" data-testid="priv-send">Send</button>
     </form>
     <ConfirmDialog

@@ -71,16 +71,6 @@ const time = computed(() => {
       >
         <Users class="size-2.5" :stroke-width="2.25" />
       </span>
-      <!-- incoming/missed private invite — mask glyph on the left,
-           opposite the unread counter on the right -->
-      <span
-        v-if="privateInvite"
-        class="absolute -bottom-0.5 -left-0.5 grid size-5 place-items-center rounded-full border-2 border-bg bg-pv text-pv-fg"
-        data-testid="private-invite-badge"
-        title="private session invite"
-      >
-        <VenetianMask class="size-2.5" :stroke-width="2.25" />
-      </span>
     </span>
     <span class="min-w-0 flex-1">
       <span class="block truncate text-name font-semibold text-ink">
@@ -91,7 +81,7 @@ const time = computed(() => {
           data-testid="private-chip"
           title="private session"
         >
-          <svg viewBox="0 0 24 24" class="size-2.5" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <VenetianMask class="size-2.5" :stroke-width="2.5" aria-hidden="true" />
           private
         </span>
       </span>
@@ -118,6 +108,15 @@ const time = computed(() => {
             d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1z"
           />
         </svg>
+        <!-- private invite: mask first, overlapping the counter, always on top -->
+        <span
+          v-if="privateInvite"
+          class="relative z-10 -mr-2 grid size-5 place-items-center rounded-full border-2 border-bg bg-pv text-pv-fg"
+          data-testid="private-invite-badge"
+          title="private session invite"
+        >
+          <VenetianMask class="size-2.5" :stroke-width="2.25" />
+        </span>
         <span
           v-if="chat.unreadCount"
           class="grid min-w-5 place-items-center rounded-full bg-primary px-1.5 py-0.5 text-sub font-semibold text-primary-foreground"
