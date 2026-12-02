@@ -123,7 +123,7 @@ describe("private session settings sheet", () => {
     expect(wrapper.text()).toContain("can't read messages");
     await wrapper.get('[data-testid="sheet-start"]').trigger("click");
     expect(wrapper.emitted("start")).toEqual([[{ ttlSeconds: 300, strict: false }]]);
-    expect(JSON.parse(localStorage.getItem("og.private.prefs")!)).toEqual({ ttlSeconds: 300, strict: false, pattern: true });
+    expect(JSON.parse(localStorage.getItem("og.private.prefs")!)).toEqual({ ttlSeconds: 300, strict: false });
     wrapper.unmount();
     localStorage.clear();
   });

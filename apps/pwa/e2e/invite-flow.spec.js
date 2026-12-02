@@ -67,6 +67,7 @@ async function establishSession(alice, bob, { strict = false } = {}) {
   // Both users explicitly compare the current published device keys.
   for (const [page, other] of [[alice, bob], [bob, alice]]) {
     await page.getByTestId("private-toggle").click();
+    await page.getByTestId("confirm-action").click();
     await expect(page.getByTestId("device-verification")).toBeVisible();
     await expect(page.getByTestId("verification-fingerprint")).toBeVisible();
   }
@@ -80,17 +81,14 @@ async function establishSession(alice, bob, { strict = false } = {}) {
 
   // Alice starts the private session after the device-pair ritual.
   await alice.getByTestId("private-toggle").click();
-  await bob.getByTestId("private-toggle").click();
-  await expect(alice.getByTestId("start-private")).toBeEnabled({ timeout: 30000 });
-  await alice.getByTestId("start-private").click();
   await expect(alice.getByTestId("private-sheet")).toBeVisible();
   if (strict) await alice.getByTestId("opt-strict").click();
   await alice.getByTestId("sheet-start").click();
   await expect(alice.getByTestId("invite-waiting")).toBeVisible();
 
   // Bob accepts; signed session keys must pass the stored pin check.
-  await expect(bob.getByTestId("invite-incoming")).toBeVisible();
-  await bob.getByTestId("invite-accept").click();
+  await expect(bob.getByTestId("private-invite-card")).toBeVisible();
+  await bob.getByTestId("private-accept").click();
   await expect(alice.getByTestId("priv-input")).toBeEnabled({ timeout: 15000 });
   await expect(bob.getByTestId("priv-input")).toBeEnabled({ timeout: 15000 });
   await expect(alice).toHaveURL(new RegExp(`/chats/${seed.chatId}$`));

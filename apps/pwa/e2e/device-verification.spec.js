@@ -52,6 +52,7 @@ test("device-pair ritual survives reload and authenticates a new volatile sessio
     const bKeyId = await signIn(b, seed.users.bob);
     for (const [page, peer, keyId] of [[a, seed.users.bob, bKeyId], [b, seed.users.alice, aKeyId]]) {
       await page.getByTestId("private-toggle").click();
+      await page.getByTestId("confirm-action").click();
       await expect(page.getByTestId("device-verification")).toBeVisible();
       await expect(page.getByTestId("verification-fingerprint")).toBeVisible();
       await expect(page).toHaveURL(new RegExp(`/chats/${seed.chatId}$`));
@@ -73,17 +74,16 @@ test("device-pair ritual survives reload and authenticates a new volatile sessio
       expect(await command(page, "watchActiveSessions")).toEqual([]);
     }
     await a.getByTestId("composer-input").fill("public draft stays public");
+    // no private look until an invite exists
     await a.getByTestId("private-toggle").click();
-    await b.getByTestId("private-toggle").click();
+    await expect(a.getByTestId("private-sheet")).toBeVisible();
+    await expect(a.getByTestId("private-layer")).not.toBeVisible();
+    await a.getByTestId("sheet-start").click();
     await expect(a.getByTestId("private-layer")).toBeVisible();
     await expect(a.getByTestId("composer-input")).not.toBeVisible();
-    await expect(a.getByTestId("priv-input")).toBeDisabled();
-    await a.getByTestId("start-private").click();
-    await expect(a.getByTestId("private-sheet")).toBeVisible();
-    await a.getByTestId("sheet-start").click();
-    await expect(b.getByTestId("invite-incoming")).toBeVisible();
+    await expect(b.getByTestId("private-invite-card")).toBeVisible();
     const invite = (await command(b, "watchInvites")).incoming[0];
-    await b.getByTestId("invite-accept").click();
+    await b.getByTestId("private-accept").click();
     for (const page of [a, b]) {
       await expect.poll(async () => (await command(page, "watchActiveSessions"))[0]?.status).toBe("verified");
     }
@@ -143,6 +143,7 @@ test("a revoked device key turns the contact's shield into 'key changed' (BUG-9)
     // both sides run the ritual; there is no device picker, the newest device is checked
     for (const page of [a, b]) {
       await page.getByTestId("private-toggle").click();
+      await page.getByTestId("confirm-action").click();
       await expect(page.getByTestId("device-verification")).toBeVisible();
       await expect(page.getByTestId("verification-device")).toHaveCount(0);
       await expect(page.getByTestId("verification-fingerprint")).toBeVisible();

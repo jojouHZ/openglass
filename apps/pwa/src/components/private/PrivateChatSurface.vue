@@ -7,12 +7,11 @@ import { api, useChatsStore } from "@openglass/core";
 import type { ConnState, PrivateInviteView, PrivateSessionView, VerificationView } from "@openglass/core/private/remote";
 import { usePrivateRemote } from "../../privateRemote";
 import ConfirmDialog from "../ConfirmDialog.vue";
-import PrivateSheet from "./PrivateSheet.vue";
 import { useSessionGuard } from "./useSessionGuard";
 import "../../styles/private.css";
 
 const props = defineProps<{ peerId: string; peerName: string; blocked: boolean }>();
-const emit = defineEmits<{ verify: [] }>();
+const emit = defineEmits<{ verify: []; leave: [] }>();
 const remote = usePrivateRemote();
 const session = shallowRef<PrivateSessionView | null>(null);
 const incoming = shallowRef<PrivateInviteView | null>(null);
@@ -21,7 +20,6 @@ const relay = ref<ConnState>("offline");
 const outgoing = ref(false);
 const text = ref("");
 const viewOnce = ref(false);
-const sheetOpen = ref(false);
 const busy = ref(false);
 const error = ref("");
 const confirmBurn = ref(false);
@@ -87,10 +85,9 @@ async function send() {
   }
 }
 
-function start(opts: { ttlSeconds: number; strict: boolean }) {
-  requestOrConfirm(() => {
-    if (enabled.value) remote.startInvite({ id: props.peerId, displayName: props.peerName }, opts);
-  });
+function cancelInvite() {
+  remote.cancelInvite(props.peerId);
+  emit("leave");
 }
 function accept() {
   requestOrConfirm(() => {
@@ -112,7 +109,7 @@ function burn() {
   >
     <div class="flex flex-wrap items-center gap-3 px-4 py-2 text-meta text-muted">
       <span class="flex-1">Private · ephemeral · {{ relay }}</span>
-      <button class="min-h-11 px-3 text-ink" data-testid="reverify-device" @click="emit('verify')">Verify device</button>
+      <button v-if="!trusted" class="min-h-11 px-3 text-ink" data-testid="reverify-device" @click="emit('verify')">Verify device</button>
       <button v-if="session" class="min-h-11 px-3 text-danger" data-testid="burn-btn" @click="confirmBurn = true">Burn session</button>
     </div>
     <p v-if="blocked" class="px-4 py-2 text-meta text-danger">Messaging is off — you are no longer contacts.</p>
@@ -125,11 +122,11 @@ function burn() {
     <div v-else-if="outgoing" class="px-4 py-3" data-testid="invite-waiting">
       <p class="text-msg text-ink">Waiting for {{ peerName }}…</p>
       <p class="text-meta text-muted" data-testid="timeline-invite">invite sent · the server sees only opaque envelopes</p>
-      <button class="min-h-11 px-4 text-muted" @click="remote.cancelInvite(peerId)">Cancel invite</button>
+      <button class="min-h-11 px-4 text-muted" data-testid="invite-cancel" @click="cancelInvite">Cancel invite</button>
     </div>
-    <div v-else-if="!session" class="px-4 py-3">
-      <button class="min-h-11 rounded-pill bg-primary px-4 text-meta text-primary-foreground disabled:opacity-40" :disabled="!enabled" data-testid="start-private" @click="sheetOpen = true">Invite to private session</button>
-      <PrivateSheet v-model:open="sheetOpen" @start="start" />
+    <div v-else-if="!session" class="px-4 py-3" data-testid="private-idle">
+      <p class="text-meta text-muted">No private session right now.</p>
+      <button class="min-h-11 px-4 text-ink" data-testid="private-leave" @click="emit('leave')">Back to public chat</button>
     </div>
     <p v-if="session?.status === 'exchanging'" class="px-4 py-3 text-meta text-muted" role="status">Checking signed session keys…</p>
     <p v-if="session?.peerOfflineUntil" class="px-4 py-2 text-meta text-muted">Peer offline — session may expire.</p>
