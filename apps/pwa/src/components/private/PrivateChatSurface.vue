@@ -1,7 +1,7 @@
 // Copyright (C) 2025 OpenGlass contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from "vue";
 import { Flame } from "lucide-vue-next";
 import { api, useChatsStore } from "@openglass/core";
 import type { ConnState, PrivateInviteView, PrivateSessionView, VerificationView } from "@openglass/core/private/remote";
@@ -19,6 +19,18 @@ const verification = shallowRef<VerificationView | null>(null);
 const relay = ref<ConnState>("offline");
 const outgoing = ref(false);
 const text = ref("");
+const input = ref<HTMLTextAreaElement | null>(null);
+// one line (44px) when empty, grows with the text up to a limit, never by hand
+const MIN_PX = 44;
+const MAX_PX = 160;
+function grow() {
+  const el = input.value;
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${Math.min(Math.max(el.scrollHeight, MIN_PX), MAX_PX)}px`;
+}
+watch(text, () => void nextTick(grow));
+onMounted(grow);
 const viewOnce = ref(false);
 const busy = ref(false);
 const error = ref("");
@@ -140,22 +152,22 @@ function burn() {
         role="switch"
         :aria-checked="viewOnce"
         aria-label="view once"
-        class="flex h-11 w-7 shrink-0 flex-col items-center justify-between rounded-full border py-1.5 transition-colors"
-        :class="viewOnce ? 'border-primary bg-primary' : 'border-line bg-soft'"
+        class="flex h-11 w-7 shrink-0 flex-col items-center rounded-full border p-1 transition-all"
+        :class="viewOnce ? 'justify-start border-danger bg-danger' : 'justify-end border-line bg-soft'"
         data-testid="view-once-toggle"
         @click="viewOnce = !viewOnce"
       >
         <span
-          class="grid size-5 place-items-center rounded-full transition-colors"
-          :class="viewOnce ? 'bg-primary-foreground text-primary' : 'bg-card text-muted'"
+          class="grid size-5 place-items-center rounded-full transition-all"
+          :class="viewOnce ? 'bg-bg text-danger' : 'bg-card text-muted'"
         >
-          <Flame class="size-3" :stroke-width="2" />
+          <Flame class="size-3" :stroke-width="2.25" />
         </span>
       </button>
       <span v-else class="grid h-11 w-7 shrink-0 place-items-center text-muted" title="verify device first" data-testid="view-once-lock">
         <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
       </span>
-      <textarea v-model="text" class="min-h-11 min-w-0 flex-1 rounded-control border border-line bg-bg px-3 py-2 text-[16px] text-ink" :disabled="!canSend || busy" aria-label="private message" placeholder="Private message" data-testid="priv-input" @input="pingTyping" />
+      <textarea ref="input" v-model="text" rows="1" class="min-h-11 max-h-40 min-w-0 flex-1 resize-none rounded-lg border border-line bg-bg px-3 py-[9px] text-[16px] leading-6 text-ink" :disabled="!canSend || busy" aria-label="private message" placeholder="Private message" data-testid="priv-input" @input="pingTyping" />
       <button class="min-h-11 rounded-pill bg-primary px-4 text-meta text-primary-foreground disabled:opacity-40" :disabled="!canSend || busy || !text.trim()" data-testid="priv-send">Send</button>
     </form>
     <ConfirmDialog
