@@ -10,7 +10,7 @@ import type {
   SendMessageBody,
 } from "../client";
 import type { CreateApiOptions } from "../factory";
-import { HttpTransport } from "./transport";
+import { HttpTransport, type UnauthorizedHandler } from "./transport";
 import { WsClient } from "./ws";
 
 /**
@@ -20,12 +20,18 @@ import { WsClient } from "./ws";
  */
 export class HttpApiClient implements ApiClient {
   private accessToken: string | null = null;
+  private unauthorizedHandler: UnauthorizedHandler | null = null;
   private readonly t: HttpTransport;
   readonly events: ApiEvents;
 
   constructor(opts: CreateApiOptions, events?: ApiEvents) {
-    this.t = new HttpTransport(opts.baseUrl, () => this.accessToken);
+    this.t = new HttpTransport(opts.baseUrl, () => this.accessToken, () => this.unauthorizedHandler);
     this.events = events ?? new WsClient(opts.wsUrl);
+  }
+
+  /** The session registers how to refresh tokens after a 401. */
+  onUnauthorized(handler: UnauthorizedHandler | null): void {
+    this.unauthorizedHandler = handler;
   }
 
   /** Called by the app after verifyOtp/refresh — token lives in memory. */
