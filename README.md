@@ -1,5 +1,12 @@
 # OpenGlass
 
+[![CI](https://github.com/jojouHZ/openglass/actions/workflows/ci.yml/badge.svg)](https://github.com/jojouHZ/openglass/actions/workflows/ci.yml)
+[![E2E](https://github.com/jojouHZ/openglass/actions/workflows/e2e.yml/badge.svg)](https://github.com/jojouHZ/openglass/actions/workflows/e2e.yml)
+[![CodeQL](https://github.com/jojouHZ/openglass/actions/workflows/codeql.yml/badge.svg)](https://github.com/jojouHZ/openglass/actions/workflows/codeql.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jojouHZ/openglass/badge)](https://scorecard.dev/viewer/?uri=github.com/jojouHZ/openglass)
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15125/badge)](https://www.bestpractices.dev/projects/15125)
+[![License: AGPL-3.0](https://img.shields.io/github/license/jojouHZ/openglass)](LICENSE)
+
 Self-hosted secure messenger with two privacy layers, designed for closed
 communities and private deployments.
 
