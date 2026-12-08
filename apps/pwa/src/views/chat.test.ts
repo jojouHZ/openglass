@@ -303,6 +303,20 @@ describe("S5 chat view", () => {
     w.unmount();
   });
 
+  // BUG-27: a long word without spaces wraps inside the bubble instead of
+  // pushing it past the screen edge (a flex child needs min-w-0, and
+  // overflow-wrap:anywhere also shrinks its min-content width)
+  it("bubbles can shrink and break long words", async () => {
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.findAll("[data-mid]").length).toBeGreaterThan(2));
+    const text = w.find("[data-mid] .whitespace-pre-wrap");
+    expect(text.classes()).toContain("[overflow-wrap:anywhere]");
+    const bubble = w.find("[data-mid] .rounded-card");
+    expect(bubble.classes()).toEqual(expect.arrayContaining(["min-w-0", "max-w-[85%]"]));
+    w.unmount();
+  });
+
   it("header title opens group settings (group) or the peer profile (direct)", async () => {
     // the title only becomes a button once the chat is known — wait for
     // the condition, never for a fixed delay (slow CI)

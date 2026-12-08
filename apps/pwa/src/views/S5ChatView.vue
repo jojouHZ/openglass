@@ -808,7 +808,7 @@ watch(
               :class="mi === s.length - 1 ? 'opacity-100' : 'opacity-0'"
             />
             <div
-              class="rounded-card px-3 py-2 text-msg"
+              class="min-w-0 max-w-[85%] rounded-card px-3 py-2 text-msg"
               :class="[
                 m.senderId === session.user?.id
                   ? 'bg-bubble-own text-own-fg ' + (mi === s.length - 1 ? 'rounded-br-sm' : '')
@@ -831,7 +831,7 @@ watch(
               >
                 message deleted
               </div>
-              <div v-else-if="m.text" class="whitespace-pre-wrap break-words">{{ m.text }}</div>
+              <div v-else-if="m.text" class="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">{{ m.text }}</div>
               <div v-if="!m.deletedAt && m.attachments?.length" class="mt-1 flex flex-col gap-1">
                 <AttachmentView v-for="a in m.attachments" :key="a.id" :att="a" />
               </div>
