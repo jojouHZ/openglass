@@ -4,78 +4,50 @@ North star: **a laconic product with no stubs** — every UI element either
 works or honestly doesn't exist. Placeholders, dead tabs and 501 routes
 are defects, not savings.
 
-## Current State (post manual test, Oct 16)
+## Current State (December 2026)
 
-Two layers implemented and CI-verified: public messaging (PG-backed,
-realtime) and a dev-tier private layer (ECDH→AES-GCM, SAS, view-once,
-zero-trace teardown). Manual 3-browser testing found the backend logic
-sound — the gaps are consent semantics and UI/UX polish.
+Two layers are implemented and CI-verified: public messaging (PG-backed,
+realtime, groups, attachments, reports, operator CLI `ogadmin`) and a
+dev-tier private layer (ECDH to AES-GCM, signed handshake, device pins,
+tap-to-open view-once, zero-trace teardown). The owner's three-browser manual
+test (17-27 Nov) found 30 defects; plan M
+([`docs/plans/M-fix-scope.md`](plans/M-fix-scope.md)) fixed them in slices
+S0-S5 (E2E baseline, OTP hardening, device-key lifecycle, private-session
+lifecycle, private look, public layer) and the fixes are merged or in review.
+
+**Before the first beta** (`v0.1.0-beta.1`, a pre-release): fuzz tests and
+README badges (P1), release preparation (curated notes, CHANGELOG, signed
+artifacts with provenance, GHCR image), the pilot server (about ten testers
+for a week, demo addresses with a fixed master code, then the whole
+deployment is deleted), and a final local verification after all fixes: a
+real-browser OTP sign-in, a repeat of the fixed manual steps, and the
+landscape/keyboard checks on a real device. Real e-mail delivery and a
+production deployment are deliberately after the beta: no provider or server
+exists yet.
 
 ## Decisions since the concept review (owner-approved)
 
-- UI target = `docs/ux/concept-07/` (Slate Tabs): tab-bar navigation,
-  dark theme, same-window private session, four palettes.
-- Verification is **device-bound and persistent in the dev PWA now**
-  (slice F7): device identity key, signed handshake, local pins, public
-  key directory; the release PWA has no private layer and no
-  verification. Supersedes the per-session SAS-confirm ack.
-- Mask = private layer, lock = encryption/verification status; header
-  lock replaces the layer switch for unverified contacts.
-- Palette flips when the invite is accepted; background = mask pattern.
-- Dark theme is no longer reserved for the private layer (hue + glyph
-  distinguish it).
-
-## MVP Residual Work (fix-list)
-
-### Logic bugs
-
-| # | Issue | Fix |
-|---|-------|-----|
-| B1 | Contacts invisible in UI (edges exist in DB) | contacts screen/section must render the store list |
-| B2 | Group add requires no consent — spam vector | pending membership: `group.invite` → accept → member |
-| B3 | Private session usable before verification | **superseded by F7**: no private session between unpinned device pairs (header lock) — "both verified" holds by construction |
-| B4 | Returning user asked for invite | S1 invite field must signal "optional for returning users"; verify backend path |
-| B5 | Private chat has no exit affordance | back/close control + clear "leave" semantics |
-| B6 | Message context menu detached from bubble | anchor menu to the bubble (right-click/long-press) |
-| B7 | Group message sender avatar empty | render initials like own-profile avatar |
-| B8 | Group rights open on own-avatar click, not group name | fix hit-target to group header |
-| B9 | Rights modal positioned off-viewport | modal placement fix |
-| B10 | Cannot revoke current session from S14 | "this device → sign out" action |
-| B11 | In-chat search highlight too weak | full-row highlight strip (Telegram-style) |
-| B12 | Offline test shows dino page | SW absent in vite dev — methodology: test on `vite preview` build |
-
-### Product/UX changes (owner-decided)
-
-| # | Change |
-|---|--------|
-| F-1 | **Contacts → invite-consent model**: request → accept → mutual on both sides; decline → nothing; sender may re-request. Replaces one-way add. |
-| F-2 | Layer switch → **sheet/modal** with session settings (5 min / 15 min / 1 h, strict, "remember configuration") — not a separate screen |
-| F-3 | Private messages render **inside the same conversation window** — the secret layer overlays the public chat, not a separate route |
-| F-4 | View-once: oversized fire button → compact **vertical** switch (flame) in the private composer; lock in its place until the contact is verified |
-| F-5 | Icon roles: **mask = private layer**, **lock = encryption/verification status** (supersedes "mask → lock") |
-| U-3 | Folder strip: `All` + disabled "New folder" affordance (real folders are post-MVP) |
-| U-4 | Chat list → Telegram-style row: avatar, name+preview, date/pin/mute, unread badge |
-| U-5 | displayName stays editable; tag immutable forever (rename-notify-mutuals is post-MVP) |
-
-### Verification — decided
-
-Out-of-band ritual shows **5 emoji** (≈30 bits) derived from both
-devices' **identity public keys** — "compare out loud or in person, never
-send it in chat" — or a QR when meeting. It runs **before** a session
-(header lock / contact profile / Contacts), pins the peer device locally
-and unlocks the layer switch (slice F7). GitHub-style asymmetric
-code-entry stays rejected: it invites sending the code over the channel
-being protected. Persistent signed identity / TOFU, previously
-post-MVP, is now built in the dev PWA (F7); hardware keystores remain a
-native-shell item.
-
-### Stub removal (new MVP scope)
-
-| Stub | Disposition |
-|------|-------------|
-| Fake folder tabs | remove (U-3) |
-| `POST /reports` (501) | implement: table + endpoint, operator-visible via DB until admin surface |
-| Push (VAPID/subscriptions 501) | **decided: routes leave the contract now**; real web-push returns post-MVP as a complete feature |
+- UI target = `docs/ux/concept-07/` (Slate Tabs): tab-bar navigation, dark
+  theme, same-window private session, four palettes.
+- Verification is **device-bound and persistent in the dev PWA** (slice F7):
+  device identity key, signed handshake, local pins, public key directory; a
+  device key lives as long as its session; the release PWA has no private
+  layer and no verification.
+- **Lock = not available yet (device unverified), Venetian mask = verified /
+  private layer.** One tap on the mask opens the start sheet whose button
+  sends the invite; the private look (palette, fixed mask pattern, dashed
+  private bubbles, public part dimmed above the divider) exists only while an
+  invite is out or a session is live. There is no background setting; strict
+  mode stays.
+- A private session never ends silently and never outlives the contact; the
+  other side learns only that no session could start, never why.
+- Dark theme is not reserved for the private layer (hue + glyph distinguish
+  it); the colour mode is kept per user on the device.
+- Contacts are consent-based (request, accept); an archived direct chat keeps
+  its history, allows retracting, and disables sending, editing and pinning.
+- Pilot access is a master invite plus a fixed demo code for
+  `@demo.openglass.space` addresses; it needs a random JWT secret, HTTPS and a
+  trusted-proxy setting.
 
 ## Post-MVP Backlog
 
@@ -112,6 +84,29 @@ native-shell item.
 - **Desktop split view** (list | chat | info panel) — slice F6
 - **Admin surface**: reports review, moderation, rare direct-DB
   overrides
+- **Contact-request abuse model** (after the iOS/Android shell; replaces the
+  silent decline of F1): a declined request is shown to the sender as
+  "declined"; one user may send at most 3 requests to the same contact within
+  24 hours; after two declines the recipient is offered to block the sender;
+  a blocked sender can no longer send requests and sees no request button at
+  all (the silent mechanic is the block, not the decline)
+- **Sign-in by link** (or link plus code) designed together with real e-mail
+  delivery and the shells: a 128-bit token removes the pending-code slot cap
+  that a six-digit code needs (OTP residual risk S1-R1)
+- **Real e-mail delivery (SMTP)** and a production deployment on a fresh server
+- **Mobile notification for a private invite** that arrives while the user is
+  in another chat (with the shell)
+- **iOS shell**: a thin WKWebView/Capacitor shell that opens the PWA from the
+  deployed server over HTTPS and maps the app lifecycle to the private
+  module's connect/stop/teardown; app lock with biometrics, passcode or an
+  authenticator; checks for service workers, IndexedDB persistence and the
+  keyboard on a real device come first
+- **Code-graph and docs-vectorization tooling** as a standalone installable
+  project or plugin (console install), never part of the server deployment;
+  until then it lives in its own Go module outside the server `go.mod`
+- **Incremental knowledge-base sync** (content hash plus positional IDs,
+  reuse of moved chunks, model and chunker version in the cache identity) and
+  CI snapshot publishing so a local checkout can pull a fresh vector index
 - **Course production** (docs/course)
 
 ## UX/UI Direction
@@ -123,20 +118,21 @@ native-shell item.
 - Private layer inside the host chat window keeps one mental model: a
   conversation that can go private, not a separate app mode.
 
-## Slicing Order — decided
+## Slicing Order — status
 
-| # | Slice | Where | Plan |
-|---|-------|-------|------|
-| ✅ | F3 UI polish | main | `docs/plans/F3-ui-polish.md` |
-| 1 | **F1** Contacts consent (F-1, B1, B2, B4) — also unblocks the Contacts tab — **done**; **F1.1** sending in a direct chat requires a mutual pair (403 `not_contacts`) — **done**; chore: certifi 2026.10.19 (PR #46, alert #5) — **done** | main | `docs/plans/F1-contacts-consent.md` |
-| 2 | **F4** No stubs: push out of the contract, reports real (+ operator CLI `ogadmin`) — **implemented**, awaiting owner review | main | `docs/plans/F4-stub-removal.md` |
-| 3 | **F5 core** M3–M5: tokens/themes, tab bar, Contacts root, list + chat | branch `f5-concept-07` (new, from `main`; not pushed) | `docs/plans/F5-ui-redesign.md` |
-| 4 | **F7** Device identity & verified contacts (wipe on sign-out until F8) | branch | `docs/plans/F7-device-identity.md` |
-| 4b | **F8** Device vault & lock — optional lock (PIN/passkey), vault for tokens + identity, auto-lock; sign-out keeps the encrypted vault | branch | `docs/plans/F8-device-vault-lock.md` |
-| 4c | **F9** Device trust & step-up auth (server): MVP = new-device email notification only; rest after MVP | main/branch | `docs/plans/F9-device-trust-stepup.md` |
-| 5 | **F5-M6 = F2** private pane in the new design | branch | `docs/plans/F2-private-ux.md` |
-| 6 | F5 M7–M8 sweep + local gate; owner manual test; merge **on owner command only** | branch → main | |
-| later | F6 desktop split view | | |
+The feature slices F1-F9 shipped or were replaced by plan M. Plan M is the
+pre-beta fix scope; its slices are small, one PR each, with the regression
+test first:
+
+| Slice | Scope | State |
+|-------|-------|-------|
+| S0 | E2E baseline of the manual-test positive states | merged |
+| S1 | OTP hardening (challenge-bound codes, trusted proxies) | merged |
+| S2 | Device-key lifecycle (key follows session, pin vs directory) | merged |
+| S3 | Private-session lifecycle (end reasons, view-once, restore, confirm) | merged |
+| S4 | Private look and one-action start | merged |
+| S5 | Public layer and small defects | in review |
+| P1 | Fuzz tests, README badges, this roadmap | in progress |
 
 Release-MVP boundary for auth/lock (owner-confirmed): optional app lock
 (PIN + passkey where supported), email+OTP on every new device,
