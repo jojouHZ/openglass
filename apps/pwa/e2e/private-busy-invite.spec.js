@@ -47,8 +47,6 @@ test("busy invite is declined for the busy user; starting a second session asks 
 
   // ---- T7.1: Alice invites busy Carol
   await A.page.getByTestId("private-toggle").click();
-  await expect(A.page.getByTestId("start-private")).toBeEnabled({ timeout: 30000 });
-  await A.page.getByTestId("start-private").click();
   await A.page.getByTestId("sheet-start").click();
   await expect(A.page.getByTestId("private-declined")).toContainText("can't join", {
     timeout: 20000,
@@ -65,8 +63,6 @@ test("busy invite is declined for the busy user; starting a second session asks 
 
   // ---- T8.0: Carol starts a new session herself and has to confirm
   await C.page.getByTestId("private-toggle").click();
-  await expect(C.page.getByTestId("start-private")).toBeEnabled({ timeout: 30000 });
-  await C.page.getByTestId("start-private").click();
   await C.page.getByTestId("sheet-start").click();
   await expect(C.page.getByText("End the current private session?")).toBeVisible();
   await C.page.getByRole("button", { name: "End & start" }).click();

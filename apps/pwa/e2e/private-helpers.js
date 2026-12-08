@@ -66,6 +66,7 @@ export async function verifyPair(x, y) {
     [y, x],
   ]) {
     await me.page.getByTestId("private-toggle").click();
+    await me.page.getByTestId("confirm-action").click();
     await expect(me.page.getByTestId("device-verification")).toBeVisible();
     await expect(me.page.getByTestId("verification-fingerprint")).toBeVisible();
   }
@@ -80,14 +81,13 @@ export async function verifyPair(x, y) {
 
 // `from` invites, `to` accepts; both end in a live session
 export async function startSession(from, to) {
+  // one action: the switch opens the start sheet, its button sends the invite
   await from.page.getByTestId("private-toggle").click();
-  await to.page.getByTestId("private-toggle").click();
-  await expect(from.page.getByTestId("start-private")).toBeEnabled({ timeout: 30000 });
-  await from.page.getByTestId("start-private").click();
   await from.page.getByTestId("sheet-start").click();
   await expect(from.page.getByTestId("invite-waiting")).toBeVisible();
-  await expect(to.page.getByTestId("invite-incoming")).toBeVisible();
-  await to.page.getByTestId("invite-accept").click();
+  // the invitee, still on the public layer, accepts from the invite card
+  await expect(to.page.getByTestId("private-invite-card")).toBeVisible();
+  await to.page.getByTestId("private-accept").click();
   await expect(from.page.getByTestId("priv-input")).toBeEnabled({ timeout: 15000 });
   await expect(to.page.getByTestId("priv-input")).toBeEnabled({ timeout: 15000 });
 }

@@ -115,6 +115,13 @@ Consequences, honestly:
   as an unknown new device; private sessions with it are blocked until it
   is verified. A pinned key that *itself* changes for a known device is
   treated the same (prominent banner, re-verification required).
+- **Look and start**: the header switch is a lock while the contact's device
+  is unverified (a tap explains, then opens the verification) and a Venetian
+  mask once it is. One tap on the mask opens the start sheet; its button
+  sends the invite. The private look (palette, mask pattern, dashed private
+  bubbles, public part dimmed above the divider) exists only while an invite
+  is out or a session is live, and the pattern is not a user setting. A
+  waiting invite has a visible Cancel that also leaves the private look.
 - **Session lifecycle**: a private session never ends silently. Contact
   removal (by either side) burns any live or pending session with that peer
   and forgets its device pin, on both devices. A failed handshake, or an

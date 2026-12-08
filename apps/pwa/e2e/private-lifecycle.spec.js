@@ -78,12 +78,11 @@ test("an invite from a peer this device has not verified is explained, and the i
 
   // only Alice verifies Bob's device; Bob never verifies Alice's
   await A.page.getByTestId("private-toggle").click();
+  await A.page.getByTestId("confirm-action").click();
   await expect(A.page.getByTestId("verification-fingerprint")).toBeVisible();
   await A.page.getByTestId("verification-confirm").click();
   await expect(A.page.getByTestId("device-verification")).not.toBeVisible();
   await A.page.getByTestId("private-toggle").click();
-  await expect(A.page.getByTestId("start-private")).toBeEnabled({ timeout: 30000 });
-  await A.page.getByTestId("start-private").click();
   await A.page.getByTestId("sheet-start").click();
 
   // Bob is not offered Accept: the card sends her to the verification
