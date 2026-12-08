@@ -518,6 +518,14 @@ async function enterChat() {
 
 onMounted(enterChat);
 
+// the pinned bar follows pin/unpin live (own action or a peer's) — it used
+// to be read once on entry
+watch(() => chats.pinRevision, async () => {
+  if (!initialScrollDone.value) return;
+  pinnedBarHidden.value = false;
+  pinned.value = await chats.pinnedMessages(chatId.value).catch(() => pinned.value);
+});
+
 // same component instance is reused when chatId changes — reset + reload
 watch(chatId, async () => {
   cancelStrip();

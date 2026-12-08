@@ -304,6 +304,23 @@ describe("S5 chat view", () => {
     w.unmount();
   });
 
+  // BUG-4: pinning or unpinning while the chat is open must update the pinned
+  // bar at once (it was loaded once on entry and never again)
+  it("the pinned bar follows pin and unpin live", async () => {
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.find('[data-testid="pinned-bar"]').exists()).toBe(true));
+    const originals = await chats().pinnedMessages(DIRECT);
+    for (const m of originals) await chats().setMessagePinned(m.id, false);
+    await vi.waitFor(() => expect(w.find('[data-testid="pinned-bar"]').exists()).toBe(false));
+    const target = chats().windows[DIRECT]!.messages.filter((m) => m.text?.startsWith("fixture message") && !m.deletedAt).at(-1)!;
+    await chats().setMessagePinned(target.id, true);
+    await vi.waitFor(() => expect(w.find('[data-testid="pinned-bar"]').text()).toContain(target.text));
+    await chats().setMessagePinned(target.id, false);
+    for (const m of originals) await chats().setMessagePinned(m.id, true);
+    w.unmount();
+  });
+
   // BUG-30: in an archived direct chat (no longer contacts) the menu offers
   // neither edit nor pin on an own message; retract stays
   it("an archived chat's menu has no edit and no pin", async () => {
