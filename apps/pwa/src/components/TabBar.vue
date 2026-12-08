@@ -5,16 +5,21 @@ import { computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { MessageCircle, Settings, Users } from "lucide-vue-next";
 
-import { useContactsStore } from "@openglass/core";
+import { useChatsStore, useContactsStore } from "@openglass/core";
 
 // Root navigation (concept-07): Chats · Contacts · Settings. Rendered by the
 // shell only on routes with `meta.nav` — never inside a chat or a sub-screen.
 const route = useRoute();
 const router = useRouter();
 const contacts = useContactsStore();
+const chats = useChatsStore();
 
 // the badge must be right on a deep link too (e.g. straight to /settings)
-onMounted(() => void contacts.refresh().catch(() => undefined));
+onMounted(() => {
+  void contacts.refresh().catch(() => undefined);
+  // the Chats badge must be right too when the app opens on another tab
+  if (!chats.chats.length) void chats.refreshChats();
+});
 
 const tabs = [
   { id: "chats", label: "Chats", to: "s4-chat-list", icon: MessageCircle },
@@ -23,7 +28,8 @@ const tabs = [
 ] as const;
 
 const active = computed(() => (route.meta.tab as string | undefined) ?? "");
-const badge = (id: string) => (id === "contacts" ? contacts.requestCount : 0);
+const badge = (id: string) =>
+  id === "contacts" ? contacts.requestCount : id === "chats" ? chats.totalUnread : 0;
 </script>
 
 <template>
@@ -48,7 +54,7 @@ const badge = (id: string) => (id === "contacts" ? contacts.requestCount : 0);
           v-if="badge(t.id)"
           class="absolute -right-2.5 -top-1.5 grid min-w-4 place-items-center rounded-full bg-burn px-1 text-micro font-semibold text-white"
           :data-testid="t.id === 'contacts' ? 'requests-badge' : `badge-${t.id}`"
-          :aria-label="`${badge(t.id)} pending`"
+          :aria-label="`${badge(t.id)} ${t.id === 'chats' ? 'unread' : 'pending'}`"
         >{{ badge(t.id) }}</span>
       </span>
       {{ t.label }}

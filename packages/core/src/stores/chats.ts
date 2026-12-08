@@ -109,6 +109,8 @@ export const useChatsStore = defineStore("chats", {
       return Object.keys(t).find((u) => new Date(t[u]!).getTime() > now) ?? null;
     },
     isOnline: (s) => (userId?: string) => !!userId && !!s.online[userId],
+    /** unread messages across all chats — the Chats tab badge */
+    totalUnread: (s) => s.chats.reduce((n, c) => n + (c.unreadCount ?? 0), 0),
   },
 
   actions: {
