@@ -15,20 +15,22 @@ export const THEME_COLORS = { light: "#f8fafc", dark: "#0b1220" } as const;
 
 const isPref = (v: unknown): v is ThemePref => v === "light" || v === "dark" || v === "system";
 
-function readPref(): ThemePref {
+function readPref(key = THEME_KEY): ThemePref {
   try {
-    const v = localStorage.getItem(THEME_KEY);
+    const v = localStorage.getItem(key);
     return isPref(v) ? v : "system";
   } catch {
     return "system";
   }
 }
 
+const userKey = (id: string) => `${THEME_KEY}.${id}`;
+
 const systemDark = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches;
 
 export const useThemeStore = defineStore("theme", {
-  state: () => ({ pref: readPref() as ThemePref, systemIsDark: systemDark() }),
+  state: () => ({ pref: readPref() as ThemePref, systemIsDark: systemDark(), userId: null as string | null }),
   getters: {
     resolved: (s): "light" | "dark" =>
       s.pref === "system" ? (s.systemIsDark ? "dark" : "light") : s.pref,
@@ -42,10 +44,25 @@ export const useThemeStore = defineStore("theme", {
         .querySelector('meta[name="theme-color"]')
         ?.setAttribute("content", THEME_COLORS[this.resolved]);
     },
+    /** The signed-in user owns the choice on this device: their own saved
+     *  mode (default: system), never the previous user's. Signing out keeps
+     *  the current look until someone else signs in. */
+    bindUser(id: string | null) {
+      this.userId = id;
+      if (!id) return;
+      this.pref = readPref(userKey(id));
+      try {
+        localStorage.setItem(THEME_KEY, this.pref); // first-paint mirror
+      } catch {
+        /* storage blocked */
+      }
+      this.apply();
+    },
     set(pref: ThemePref) {
       this.pref = pref;
       try {
-        localStorage.setItem(THEME_KEY, pref);
+        localStorage.setItem(THEME_KEY, pref); // first-paint mirror (theme-init.js)
+        if (this.userId) localStorage.setItem(userKey(this.userId), pref);
       } catch {
         /* storage blocked — the choice lasts for this session */
       }
