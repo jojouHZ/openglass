@@ -14,6 +14,7 @@ import {
   ApiRequestError,
   bindApiClient,
   useChatsStore,
+  useContactsStore,
   useSessionStore,
 } from "@openglass/core";
 import { createMockNodeApiClient } from "@openglass/core/api/mock/node";
@@ -300,6 +301,29 @@ describe("S5 chat view", () => {
     expect(w.findAll("[data-mid] [style*='hsl(']")).toHaveLength(0);
     // day separators are pills
     expect(w.find('[data-testid="day-label"] span').classes()).toContain("rounded-pill");
+    w.unmount();
+  });
+
+  // BUG-30: in an archived direct chat (no longer contacts) the menu offers
+  // neither edit nor pin on an own message; retract stays
+  it("an archived chat's menu has no edit and no pin", async () => {
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.findAll("[data-mid]").length).toBeGreaterThan(2));
+    const peerId = chats().chats.find((c) => c.id === DIRECT)!.peer!.id;
+    useContactsStore(pinia).onContactRemoved(peerId);
+    await flush(50);
+    const own = w
+      .findAll("[data-mid]")
+      .find((b) => b.find(".bg-bubble-own").exists() && !b.find('[data-testid="tombstone"]').exists())!;
+    chats().windows[DIRECT]!.messages.find((m) => m.id === own.attributes("data-mid"))!.sentAt =
+      new Date().toISOString();
+    await flush(20);
+    await own.trigger("contextmenu", { clientX: 10, clientY: 10 });
+    expect(document.querySelector('[data-testid="message-menu"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="mi-edit"]')).toBeFalsy();
+    expect(document.querySelector('[data-testid="mi-pin"]')).toBeFalsy();
+    expect(document.querySelector('[data-testid="mi-delete"]')).toBeTruthy();
     w.unmount();
   });
 

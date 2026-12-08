@@ -316,11 +316,13 @@ const menu = ref<{ m: LocalMessage; x: number; y: number } | null>(null);
 
 // party/raid rights — UI gate only, the server enforces
 const myMember = computed(() => chats.myMember(chatId.value));
+// an archived direct chat (no longer contacts) can retract, never edit or pin
 const canPinMsg = computed(
   () =>
-    chat.value?.type !== "group" ||
+    !notContacts.value &&
+    (chat.value?.type !== "group" ||
     myMember.value?.role === "owner" ||
-    !!myMember.value?.rights?.pinMessages,
+    !!myMember.value?.rights?.pinMessages),
 );
 function canDeleteMsg(m: LocalMessage) {
   if (m.senderId === session.user?.id) return true;
@@ -950,7 +952,7 @@ watch(
     <MessageMenu
       v-if="menu"
       :message="menu.m"
-      :own="canEdit(menu.m, session.user?.id)"
+      :own="!notContacts && canEdit(menu.m, session.user?.id)"
       :can-pin="canPinMsg"
       :can-delete="canDeleteMsg(menu.m)"
       :x="menu.x"
