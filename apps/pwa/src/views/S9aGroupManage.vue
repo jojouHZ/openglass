@@ -44,11 +44,11 @@ const busy = ref(false);
 
 // rights toggles on the sheet — owner only (contract: PATCH rights)
 const RIGHT_KEYS = [
-  ["inviteMembers", "invite"],
-  ["editInfo", "edit"],
-  ["pinMessages", "pin"],
-  ["removeMembers", "kick"],
-  ["deleteMessages", "del msgs"],
+  ["inviteMembers", "invite members"],
+  ["editInfo", "edit group info"],
+  ["pinMessages", "pin messages"],
+  ["removeMembers", "remove members"],
+  ["deleteMessages", "delete messages"],
 ] as const;
 
 function rightLabel(m: GroupMember): string {
