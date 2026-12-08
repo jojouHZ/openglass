@@ -954,6 +954,7 @@ watch(
       @send="onSend"
       @cancel="cancelStrip"
       @stage="stageFile"
+      @typing="api().events.typingStart(chatId)"
     />
     </div>
 

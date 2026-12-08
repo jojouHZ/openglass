@@ -304,6 +304,19 @@ describe("S5 chat view", () => {
     w.unmount();
   });
 
+  // BUG-3: what the user types in a public chat reaches the other side as a
+  // typing event (the receiving side already shows "typing…")
+  it("typing in the composer sends typing.start for the chat", async () => {
+    const spy = vi.spyOn(ctx.api.events, "typingStart");
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.find('[data-testid="composer-input"]').exists()).toBe(true));
+    await w.find('[data-testid="composer-input"]').setValue("typing now");
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(DIRECT));
+    spy.mockRestore();
+    w.unmount();
+  });
+
   // BUG-4: pinning or unpinning while the chat is open must update the pinned
   // bar at once (it was loaded once on entry and never again)
   it("the pinned bar follows pin and unpin live", async () => {
