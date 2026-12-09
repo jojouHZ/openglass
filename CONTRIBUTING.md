@@ -35,3 +35,11 @@ single maintainer; external contributions are welcome through GitHub.
 
 Short imperative subject lines; focus commit messages on the "why".
 Conventional-style prefixes (`feat:`, `fix:`, `ci:`, `docs:`) are welcome.
+
+## Releases
+
+Versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html);
+user-visible changes are listed in `CHANGELOG.md`. The release procedure,
+the signed artifacts and how to verify them are described in
+[docs/dev/releasing.md](docs/dev/releasing.md).
+

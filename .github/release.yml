@@ -1,0 +1,24 @@
+# Copyright (C) 2025 OpenGlass contributors
+# SPDX-License-Identifier: AGPL-3.0-only
+#
+# Categories for GitHub's generated release notes. Releases here use curated
+# notes from CHANGELOG.md; this file keeps a generated fallback readable.
+changelog:
+  exclude:
+    labels:
+      - ignore-for-release
+    authors:
+      - dependabot
+  categories:
+    - title: Security
+      labels: [security]
+    - title: Features
+      labels: [enhancement, feature]
+    - title: Fixes
+      labels: [bug, fix]
+    - title: Documentation
+      labels: [documentation]
+    - title: Dependencies and tooling
+      labels: [dependencies, ci]
+    - title: Other changes
+      labels: ["*"]
