@@ -8,6 +8,12 @@ change behaviour between minor versions, and a hyphenated suffix
 
 ## [Unreleased]
 
+## [0.1.0-beta.0] - trial pre-release
+
+A trial cut of the same code as 0.1.0-beta.1, published only to verify the
+release pipeline end to end (build, checksums, Sigstore signature, build
+provenance, GHCR image). It is not meant to be installed; use 0.1.0-beta.1.
+
 ## [0.1.0-beta.1] - pre-release (date set when the tag is cut)
 
 First public beta of a self-hosted secure messenger with two privacy layers,
@@ -66,3 +72,4 @@ production deployment guide yet.
 
 [Unreleased]: https://github.com/jojouHZ/openglass/compare/v0.1.0-beta.1...HEAD
 [0.1.0-beta.1]: https://github.com/jojouHZ/openglass/releases/tag/v0.1.0-beta.1
+[0.1.0-beta.0]: https://github.com/jojouHZ/openglass/releases/tag/v0.1.0-beta.0
