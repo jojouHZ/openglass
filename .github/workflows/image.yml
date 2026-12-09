@@ -25,10 +25,12 @@ jobs:
       packages: write      # push to GHCR
       id-token: write      # keyless signing and attestations
       attestations: write  # build-provenance attestation
-    env:
-      IMAGE: ghcr.io/${{ github.repository_owner }}/openglass
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # registry references must be lowercase; the owner name is not
+      - name: Image name
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/openglass" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
