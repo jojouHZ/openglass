@@ -49,6 +49,9 @@ function savePersisted(s: PersistedSession | null): void {
   else localStorage.removeItem(STORAGE_KEY);
 }
 
+// one shared in-flight refresh for concurrent 401s
+let refreshing: Promise<boolean> | null = null;
+
 export const useSessionStore = defineStore("session", {
   state: () => ({
     hydrated: false,
@@ -80,6 +83,7 @@ export const useSessionStore = defineStore("session", {
         this.user = p.user;
         this.email = p.email;
         api().setAccessToken(p.accessToken);
+        this.installAuthRetry();
       }
       this.hydrated = true;
     },
@@ -105,6 +109,7 @@ export const useSessionStore = defineStore("session", {
       this.refreshToken = r.refreshToken;
       this.needsProfile = r.needsProfile;
       api().setAccessToken(r.accessToken);
+      this.installAuthRetry();
       if (r.user) {
         this.user = r.user;
         this.email = this.pendingEmail;
@@ -134,7 +139,21 @@ export const useSessionStore = defineStore("session", {
       return user;
     },
 
-    /** Rotate the token pair — WS reconnect and future 401-retry use this. */
+    /** After a 401 the HTTP client refreshes through here and retries once.
+     *  Concurrent 401s share one refresh (the refresh token rotates). */
+    installAuthRetry() {
+      api().onUnauthorized?.(async () => {
+        refreshing ??= this.refreshTokens()
+          .then(() => true)
+          .catch(() => false)
+          .finally(() => {
+            refreshing = null;
+          });
+        return refreshing;
+      });
+    },
+
+    /** Rotate the token pair — WS reconnect and the 401 retry use this. */
     async refreshTokens() {
       if (!this.refreshToken) throw new Error("no refresh token");
       const r = await api().auth.refresh(this.refreshToken);

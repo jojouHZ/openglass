@@ -14,6 +14,7 @@ import {
   ApiRequestError,
   bindApiClient,
   useChatsStore,
+  useContactsStore,
   useSessionStore,
 } from "@openglass/core";
 import { createMockNodeApiClient } from "@openglass/core/api/mock/node";
@@ -300,6 +301,73 @@ describe("S5 chat view", () => {
     expect(w.findAll("[data-mid] [style*='hsl(']")).toHaveLength(0);
     // day separators are pills
     expect(w.find('[data-testid="day-label"] span').classes()).toContain("rounded-pill");
+    w.unmount();
+  });
+
+  // BUG-3: what the user types in a public chat reaches the other side as a
+  // typing event (the receiving side already shows "typing…")
+  it("typing in the composer sends typing.start for the chat", async () => {
+    const spy = vi.spyOn(ctx.api.events, "typingStart");
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.find('[data-testid="composer-input"]').exists()).toBe(true));
+    await w.find('[data-testid="composer-input"]').setValue("typing now");
+    await vi.waitFor(() => expect(spy).toHaveBeenCalledWith(DIRECT));
+    spy.mockRestore();
+    w.unmount();
+  });
+
+  // BUG-4: pinning or unpinning while the chat is open must update the pinned
+  // bar at once (it was loaded once on entry and never again)
+  it("the pinned bar follows pin and unpin live", async () => {
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.find('[data-testid="pinned-bar"]').exists()).toBe(true));
+    const originals = await chats().pinnedMessages(DIRECT);
+    for (const m of originals) await chats().setMessagePinned(m.id, false);
+    await vi.waitFor(() => expect(w.find('[data-testid="pinned-bar"]').exists()).toBe(false));
+    const target = chats().windows[DIRECT]!.messages.filter((m) => m.text?.startsWith("fixture message") && !m.deletedAt).at(-1)!;
+    await chats().setMessagePinned(target.id, true);
+    await vi.waitFor(() => expect(w.find('[data-testid="pinned-bar"]').text()).toContain(target.text));
+    await chats().setMessagePinned(target.id, false);
+    for (const m of originals) await chats().setMessagePinned(m.id, true);
+    w.unmount();
+  });
+
+  // BUG-30: in an archived direct chat (no longer contacts) the menu offers
+  // neither edit nor pin on an own message; retract stays
+  it("an archived chat's menu has no edit and no pin", async () => {
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.findAll("[data-mid]").length).toBeGreaterThan(2));
+    const peerId = chats().chats.find((c) => c.id === DIRECT)!.peer!.id;
+    useContactsStore(pinia).onContactRemoved(peerId);
+    await flush(50);
+    const own = w
+      .findAll("[data-mid]")
+      .find((b) => b.find(".bg-bubble-own").exists() && !b.find('[data-testid="tombstone"]').exists())!;
+    chats().windows[DIRECT]!.messages.find((m) => m.id === own.attributes("data-mid"))!.sentAt =
+      new Date().toISOString();
+    await flush(20);
+    await own.trigger("contextmenu", { clientX: 10, clientY: 10 });
+    expect(document.querySelector('[data-testid="message-menu"]')).toBeTruthy();
+    expect(document.querySelector('[data-testid="mi-edit"]')).toBeFalsy();
+    expect(document.querySelector('[data-testid="mi-pin"]')).toBeFalsy();
+    expect(document.querySelector('[data-testid="mi-delete"]')).toBeTruthy();
+    w.unmount();
+  });
+
+  // BUG-27: a long word without spaces wraps inside the bubble instead of
+  // pushing it past the screen edge (a flex child needs min-w-0, and
+  // overflow-wrap:anywhere also shrinks its min-content width)
+  it("bubbles can shrink and break long words", async () => {
+    await router.push({ name: "s5-chat-view", params: { chatId: DIRECT } });
+    const w = mount(S5ChatView, { global: { plugins: [router, pinia] } });
+    await vi.waitFor(() => expect(w.findAll("[data-mid]").length).toBeGreaterThan(2));
+    const text = w.find("[data-mid] .whitespace-pre-wrap");
+    expect(text.classes()).toContain("[overflow-wrap:anywhere]");
+    const bubble = w.find("[data-mid] .rounded-card");
+    expect(bubble.classes()).toEqual(expect.arrayContaining(["min-w-0", "max-w-[85%]"]));
     w.unmount();
   });
 

@@ -137,3 +137,33 @@ describe("person row menu", () => {
     w.unmount();
   });
 });
+
+// BUG-5: the selection circle in the slot is part of the row — tapping it must
+// select like tapping anywhere else; only real controls in the slot are
+// isolated from the row's tap.
+describe("slot taps", () => {
+  it("a tap on passive slot content opens the row", async () => {
+    const w = mount(UserRow, {
+      props: { user: wife },
+      slots: { default: '<span data-testid="check">✓</span>' },
+      global: { plugins: [router, pinia] },
+      attachTo: document.body,
+    });
+    await w.get('[data-testid="check"]').trigger("click");
+    expect(w.emitted("open")).toHaveLength(1);
+    w.unmount();
+  });
+
+  it("a tap on a button in the slot does not open the row", async () => {
+    const w = mount(UserRow, {
+      props: { user: wife },
+      slots: { default: '<button data-testid="act">go</button>' },
+      global: { plugins: [router, pinia] },
+      attachTo: document.body,
+    });
+    await w.get('[data-testid="act"]').trigger("click");
+    expect(w.emitted("open")).toBeUndefined();
+    w.unmount();
+  });
+});
+

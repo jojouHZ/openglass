@@ -132,6 +132,8 @@ export interface ApiEvents {
 export interface ApiClient {
   /** Inject the current access token (after verifyOtp/refresh). */
   setAccessToken(token: string | null): void;
+  /** Register how to refresh tokens after a 401 (the HTTP client retries once). */
+  onUnauthorized?(handler: (() => Promise<boolean>) | null): void;
   auth: {
     requestOtp(body: OtpRequestBody): Promise<OtpRequestResult>;
     verifyOtp(body: {

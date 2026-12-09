@@ -185,7 +185,9 @@ describe("S7 contact profile", () => {
     expect(w.find('[data-testid="action-add"]').exists()).toBe(true);
   });
 
-  it("outgoing request shows pending state with resend and cancel", async () => {
+  // BUG-1: a pending request cannot be re-sent (the server keeps one request
+  // per pair), so "send again" was a button that did nothing — it is gone
+  it("outgoing request shows the pending state and cancel, no dead resend button", async () => {
     await router.push({ name: "s7-contact-profile", params: { userId: stranger.id } });
     const w = mount(S7ContactProfile, { global: { plugins: [router, pinia] } });
     await vi.waitFor(() => {
@@ -194,10 +196,7 @@ describe("S7 contact profile", () => {
     // nina was requested in the S6 test
     expect(w.find('[data-testid="badge"]').text()).toContain("request sent");
     expect(w.find('[data-testid="action-remove"]').exists()).toBe(false);
-    await w.find('[data-testid="action-resend"]').trigger("click");
-    await vi.waitFor(() => {
-      expect(w.find('[data-testid="action-resend"]').attributes("disabled")).toBeUndefined();
-    });
+    expect(w.find('[data-testid="action-resend"]').exists()).toBe(false);
     expect(contacts().outgoing.filter((r) => r.user.id === stranger.id)).toHaveLength(1);
     await w.find('[data-testid="action-cancel"]').trigger("click");
     await vi.waitFor(() => {

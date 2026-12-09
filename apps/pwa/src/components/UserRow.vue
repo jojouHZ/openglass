@@ -74,6 +74,13 @@ function onPointerDown(e: PointerEvent) {
 function onPointerMove(e: PointerEvent) {
   if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > MOVE_TOLERANCE) cancelPress();
 }
+// a real control in the slot (button, link, input) acts on its own and must not
+// also open the row; passive content such as a selection circle is part of the row
+function isolateControls(e: MouseEvent) {
+  const control = (e.target as HTMLElement).closest("button, a, input, select, textarea, [role=button]");
+  // only a control INSIDE the slot counts (the row itself is a button too)
+  if (control && (e.currentTarget as HTMLElement).contains(control)) e.stopPropagation();
+}
 function onClick() {
   if (suppressClick) {
     suppressClick = false;
@@ -134,7 +141,7 @@ async function remove() {
         {{ subtitle ?? user.tag }}
       </span>
     </span>
-    <span class="shrink-0" @click.stop>
+    <span class="shrink-0" @click="isolateControls">
       <slot />
     </span>
   </button>

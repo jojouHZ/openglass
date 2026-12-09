@@ -15,7 +15,7 @@ const remote = usePrivateRemote();
 <template>
   <div class="mb-2 flex" :class="message.fromMe ? 'justify-end' : 'justify-start'">
     <div
-      class="pv-bubble max-w-[80%] whitespace-pre-wrap break-words px-3 py-2 text-msg"
+      class="pv-bubble min-w-0 max-w-[85%] whitespace-pre-wrap break-words [overflow-wrap:anywhere] px-3 py-2 text-msg"
       :class="message.fromMe ? 'bg-bubble-own text-own-fg' : 'bg-bubble-in text-in-fg'"
       data-testid="priv-bubble"
     >

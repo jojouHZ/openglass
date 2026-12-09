@@ -23,4 +23,18 @@ describe("Composer keys", () => {
     await input.trigger("keydown", { key: "Enter" });
     expect(w.emitted("send")).toEqual([["line one\nline two"]]);
   });
+
+  // BUG-3: typing in the public composer is announced (throttled), not only in
+  // the private one
+  it("announces typing once per burst and never for an empty box", async () => {
+    const w = mountComposer();
+    const input = w.find('[data-testid="composer-input"]');
+    await input.setValue("");
+    expect(w.emitted("typing")).toBeUndefined();
+    await input.setValue("h");
+    await input.setValue("he");
+    await input.setValue("hel");
+    expect(w.emitted("typing")).toHaveLength(1);
+  });
 });
+

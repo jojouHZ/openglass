@@ -21,9 +21,19 @@ const emit = defineEmits<{
   send: [text: string];
   cancel: []; // cancel whichever strip is open
   stage: [file: File];
+  typing: []; // the user is typing (throttled; never for an empty box)
 }>();
 
 const text = ref("");
+// announce typing at most every 3 s while the box has content
+let typingAt = 0;
+watch(text, (value) => {
+  if (!value.trim()) return;
+  const now = Date.now();
+  if (now - typingAt < 3000) return;
+  typingAt = now;
+  emit("typing");
+});
 const fileInput = ref<HTMLInputElement>();
 const textarea = ref<HTMLTextAreaElement>();
 

@@ -81,7 +81,7 @@ describe("S9a group management", () => {
     expect(w.text()).toContain("3 members");
     // owner row labeled, anna shows her invite chip, dima shows tag
     expect(w.findAll('[data-testid="user-tag"]').map((t) => t.text())).toEqual(
-      expect.arrayContaining(["you", "invite", "dima#5150"]),
+      expect.arrayContaining(["you", "invite members", "dima#5150"]),
     );
   });
 

@@ -73,6 +73,8 @@ export const SERIES_GAP_MS = 5 * 60_000;
 export const useChatsStore = defineStore("chats", {
   state: () => ({
     chats: [] as ChatSummary[],
+    /** bumped when a pin may have changed — the pinned bar reloads on it */
+    pinRevision: 0,
     /** pending group invitations addressed to me (not memberships) */
     invites: [] as GroupInvite[],
     invitesLoaded: false,
@@ -107,6 +109,8 @@ export const useChatsStore = defineStore("chats", {
       return Object.keys(t).find((u) => new Date(t[u]!).getTime() > now) ?? null;
     },
     isOnline: (s) => (userId?: string) => !!userId && !!s.online[userId],
+    /** unread messages across all chats — the Chats tab badge */
+    totalUnread: (s) => s.chats.reduce((n, c) => n + (c.unreadCount ?? 0), 0),
   },
 
   actions: {
@@ -631,6 +635,10 @@ export const useChatsStore = defineStore("chats", {
 
     replaceMessage(m: Message) {
       const w = this.windows[m.chatId];
+      // a changed pin (or a message outside the window) tells the pinned bar
+      // to reload; pinned messages may be older than the loaded window
+      const before = w?.messages.find((x) => x.id === m.id);
+      if (!before || !!before.pinned !== !!m.pinned) this.pinRevision++;
       if (!w) return;
       const i = w.messages.findIndex((x) => x.id === m.id);
       if (i !== -1) w.messages[i] = m;

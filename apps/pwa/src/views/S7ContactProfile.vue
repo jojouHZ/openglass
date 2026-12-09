@@ -253,14 +253,6 @@ async function message() {
             waiting for {{ user.displayName }} to accept
           </div>
           <button
-            class="h-11 w-full rounded-input border border-line text-msg text-ink"
-            :disabled="busy"
-            data-testid="action-resend"
-            @click="sendRequest"
-          >
-            send again
-          </button>
-          <button
             class="h-11 w-full rounded-input text-msg text-danger"
             :disabled="busy"
             data-testid="action-cancel"

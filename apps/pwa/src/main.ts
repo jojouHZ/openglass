@@ -1,7 +1,7 @@
 // Copyright (C) 2025 OpenGlass contributors
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { createApp } from "vue";
+import { createApp, watch } from "vue";
 
 import {
   bindApiClient,
@@ -34,11 +34,14 @@ async function bootstrap() {
 
   const app = createApp(App);
   app.use(pinia);
-  useThemeStore(pinia).init();
+  const theme = useThemeStore(pinia);
+  theme.init();
 
   // Restored session → reopen realtime (fresh sessions connect on S4 mount)
   const session = useSessionStore(pinia);
   session.hydrate();
+  // the colour mode belongs to whoever is signed in on this device
+  watch(() => session.user?.id ?? null, (id) => theme.bindUser(id), { immediate: true });
   if (session.authed) {
     void useChatsStore(pinia).connectRealtime().catch(() => undefined);
   }

@@ -102,7 +102,9 @@ test("contact removal: both sides keep an archive, sending is off, retract still
 
   // ---- retract works in the archive, edit and pin are not offered
   await openMenu(b.page, "before the removal");
-  // the server refuses an edit in an archive (the menu still offers edit and pin: BUG-30)
+  // the menu offers neither edit nor pin in an archive (BUG-30), and the server refuses an edit
+  await expect(b.page.getByTestId("mi-edit")).toHaveCount(0);
+  await expect(b.page.getByTestId("mi-pin")).toHaveCount(0);
   const edit = await b.page.request.patch(`/api/v1/chats/${chatId}/messages/${messageId}`, {
     headers: auth(bob),
     data: { text: "edited in the archive" },

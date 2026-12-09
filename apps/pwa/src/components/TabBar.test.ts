@@ -10,7 +10,7 @@ import { mount } from "@vue/test-utils";
 import { createMemoryHistory } from "vue-router";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { bindApiClient, useContactsStore, useSessionStore } from "@openglass/core";
+import { bindApiClient, useChatsStore, useContactsStore, useSessionStore } from "@openglass/core";
 import { createMockNodeApiClient } from "@openglass/core/api/mock/node";
 
 import App from "../App.vue";
@@ -106,6 +106,26 @@ describe("TabBar", () => {
     await vi.waitFor(() => expect(w.find('[data-testid="requests-badge"]').text()).toBe("1"));
     for (const r of [...contacts.incoming]) await contacts.accept(r.user.id);
     await vi.waitFor(() => expect(w.find('[data-testid="requests-badge"]').exists()).toBe(false));
+    w.unmount();
+  });
+
+  // BUG-2: a message that arrives while the user is on Contacts or Settings
+  // must show on the Chats tab; the bar loads the chats itself on a deep link
+  it("badges unread messages on Chats, live, wherever the user is", async () => {
+    await router.push({ name: "s6-contact-search" });
+    const w = mount(TabBar, { global: { plugins: [router, pinia] } });
+    const chats = useChatsStore(pinia);
+    await vi.waitFor(() => expect(w.find('[data-testid="badge-chats"]').exists()).toBe(true));
+    const total = () => chats.chats.reduce((n, c) => n + (c.unreadCount ?? 0), 0);
+    expect(total()).toBeGreaterThan(0);
+    expect(w.find('[data-testid="badge-chats"]').text()).toBe(String(total()));
+    expect(w.find('[data-testid="tab-chats"] [data-testid="badge-chats"]').exists()).toBe(true);
+    // a new message arrives while on Contacts
+    chats.chats[0]!.unreadCount = (chats.chats[0]!.unreadCount ?? 0) + 2;
+    await vi.waitFor(() => expect(w.find('[data-testid="badge-chats"]').text()).toBe(String(total())));
+    // reading everything clears it
+    for (const c of chats.chats) c.unreadCount = 0;
+    await vi.waitFor(() => expect(w.find('[data-testid="badge-chats"]').exists()).toBe(false));
     w.unmount();
   });
 });

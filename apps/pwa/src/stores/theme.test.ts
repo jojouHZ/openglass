@@ -81,3 +81,61 @@ describe("theme store", () => {
     vi.restoreAllMocks();
   });
 });
+
+// UX-3: the colour mode belongs to the signed-in user on this device, so a
+// second person signing in on the same browser does not inherit the first
+// person's choice
+describe("theme per user", () => {
+  it("each user keeps their own mode on one browser", () => {
+    mockSystem(false);
+    const t = useThemeStore();
+    t.bindUser("alice");
+    t.set("light");
+    t.bindUser("bob");
+    expect(t.pref).toBe("system");
+    t.set("dark");
+    t.bindUser("alice");
+    expect(t.pref).toBe("light");
+    t.bindUser("bob");
+    expect(t.pref).toBe("dark");
+    expect(localStorage.getItem(`${THEME_KEY}.alice`)).toBe("light");
+    expect(localStorage.getItem(`${THEME_KEY}.bob`)).toBe("dark");
+  });
+
+  it("the plain key still mirrors the last applied mode for the first paint", () => {
+    mockSystem(false);
+    const t = useThemeStore();
+    t.bindUser("alice");
+    t.set("dark");
+    expect(localStorage.getItem(THEME_KEY)).toBe("dark");
+  });
+
+  it("a user with no saved choice follows the system, not the previous user", () => {
+    mockSystem(false);
+    localStorage.setItem(THEME_KEY, "dark"); // left behind by someone else
+    const t = useThemeStore();
+    t.bindUser("carol");
+    expect(t.pref).toBe("system");
+  });
+
+  it("ignores a garbage per-user value and applies the result", () => {
+    mockSystem(false);
+    localStorage.setItem(`${THEME_KEY}.dave`, "<script>");
+    const t = useThemeStore();
+    t.bindUser("dave");
+    expect(t.pref).toBe("system");
+    localStorage.setItem(`${THEME_KEY}.erin`, "dark");
+    t.bindUser("erin");
+    expect(document.documentElement.classList.contains("dark")).toBe(true);
+  });
+
+  it("signing out keeps the current look until someone else signs in", () => {
+    mockSystem(false);
+    const t = useThemeStore();
+    t.bindUser("alice");
+    t.set("dark");
+    t.bindUser(null);
+    expect(t.pref).toBe("dark");
+  });
+});
+
