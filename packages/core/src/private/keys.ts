@@ -35,7 +35,11 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
       if (!db.objectStoreNames.contains(PINS_STORE)) db.createObjectStore(PINS_STORE);
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      // an idle connection of ours must never block a delete or an upgrade
+      req.result.onversionchange = () => req.result.close();
+      resolve(req.result);
+    };
     req.onerror = () => reject(req.error ?? new Error("indexedDB open failed"));
   });
 }
@@ -165,12 +169,25 @@ export async function prepareDeviceStore(): Promise<void> {
  * Zero-trace teardown — deletes the WHOLE database, not just the key row:
  * no leftover stores or allocated-but-empty schema folders.
  */
-export function wipeIdentityStore(): Promise<void> {
+export function wipeIdentityStore(graceMs = 3000): Promise<void> {
   if (typeof indexedDB === "undefined") return Promise.resolve();
   return new Promise((resolve, reject) => {
     const req = idb().deleteDatabase(DB_NAME);
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error ?? new Error("idb delete failed"));
-    req.onblocked = () => reject(new Error("identity store deletion blocked")); // deletion is not confirmed
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    req.onsuccess = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    req.onerror = () => {
+      clearTimeout(timer);
+      reject(req.error ?? new Error("idb delete failed"));
+    };
+    // "blocked" only says another connection is still open right now (often a
+    // write that finishes in a moment); the delete stays queued and succeeds
+    // once it closes. Success is reported only when the delete is confirmed;
+    // a connection that never lets go fails the wipe after the grace period.
+    req.onblocked = () => {
+      timer ??= setTimeout(() => reject(new Error("identity store deletion blocked")), graceMs);
+    };
   });
 }

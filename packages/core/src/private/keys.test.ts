@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import {
   getOrCreateIdentity,
+  prepareDeviceStore,
   prepareIdentityStore,
   wipeIdentityStore,
 } from "./keys";
@@ -67,11 +68,29 @@ describe("keys — IndexedDB roundtrip (fake-indexeddb)", () => {
       request.onerror = () => reject(request.error);
     });
     try {
-      await expect(wipeIdentityStore()).rejects.toThrow(/blocked/);
+      await expect(wipeIdentityStore(50)).rejects.toThrow(/blocked/);
     } finally {
       db.close();
     }
     await wipeIdentityStore();
+  });
+
+  it("waits out a connection that closes in a moment instead of failing (CI flake)", async () => {
+    await getOrCreateIdentity();
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("openglass-private", 2);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    setTimeout(() => db.close(), 30);
+    await expect(wipeIdentityStore(2000)).resolves.toBeUndefined();
+    expect((await indexedDB.databases()).map((d) => d.name)).not.toContain("openglass-private");
+  });
+
+  it("our own idle connections never block the wipe", async () => {
+    await getOrCreateIdentity();
+    await prepareDeviceStore(); // opens and closes; the helpers leave nothing open
+    await expect(wipeIdentityStore(200)).resolves.toBeUndefined();
   });
 
   it("prepareIdentityStore wipes a leftover DB (dirty shutdown)", async () => {
