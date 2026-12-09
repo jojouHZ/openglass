@@ -43,6 +43,13 @@ jobs:
       - name: go test (with race detector)
         run: go test -race ./cmd/... ./internal/...
 
+      - name: Fuzz smoke (10 s per target)
+        run: |
+          go test ./internal/relay -run '^$' -fuzz '^FuzzDispatch$' -fuzztime 10s
+          for t in FuzzSendMessageBody FuzzIdentityKeyBody FuzzSignInBodies; do
+            go test ./internal/api -run '^$' -fuzz "^${t}\$" -fuzztime 10s
+          done
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
