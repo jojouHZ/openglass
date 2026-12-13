@@ -14,7 +14,7 @@ A trial cut of the same code as 0.1.0-beta.1, published only to verify the
 release pipeline end to end (build, checksums, Sigstore signature, build
 provenance, GHCR image). It is not meant to be installed; use 0.1.0-beta.1.
 
-## [0.1.0-beta.1] - pre-release (date set when the tag is cut)
+## [0.1.0-beta.1] - 2026-12-09 (pre-release)
 
 First public beta of a self-hosted secure messenger with two privacy layers,
 for closed communities and private deployments. **This is a pre-release for a
@@ -69,6 +69,10 @@ production deployment guide yet.
   desktop shells yet; the private layer is not part of the release PWA.
 - Contact-request abuse limits, sign-in by link and mobile notifications are
   planned after the beta (see `docs/ROADMAP.md`).
+
+The release pipeline was exercised by the trial pre-release 0.1.0-beta.0
+(checksums, Sigstore signature, build provenance and the GHCR image were
+verified with `cosign` and `gh attestation`).
 
 [Unreleased]: https://github.com/jojouHZ/openglass/compare/v0.1.0-beta.1...HEAD
 [0.1.0-beta.1]: https://github.com/jojouHZ/openglass/releases/tag/v0.1.0-beta.1
