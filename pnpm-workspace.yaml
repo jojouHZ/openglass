@@ -19,5 +19,5 @@ overrides:
 # chain @vue/test-utils -> js-beautify 2.0.3, which pins glob ^13 and has no
 # newer release. Exact versions: the newest ones older than 7 days.
   glob: 14.0.6
-  minimatch: 11.0.8
+  minimatch: 11.0.10
   ws: 8.23.0
