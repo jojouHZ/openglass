@@ -890,6 +890,8 @@ describe("private store — generation guards (R3.3)", () => {
     sa.boot("/relay", () => "tok", next, "next-owner");
     await sa.ready?.catch(() => undefined);
     expect(sa.identity).not.toBeNull();
+  });
+});
 
 describe("private store — secret hygiene (R3.4)", () => {
   async function liveConversation() {
