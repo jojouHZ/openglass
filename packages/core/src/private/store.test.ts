@@ -838,3 +838,55 @@ describe("private-session lifecycle (BUG-24, 10, 11)", () => {
   });
 });
 
+
+describe("private store — generation guards (R3.3)", () => {
+  it.skip("a stop right after removing a contact still deletes the stored pin (F-R3.13)", async () => {
+    const { sa } = await twoParties();
+    await sa.addPin({
+      peerUserId: USER_B.id,
+      keyId: "kid",
+      publicKey: "pub",
+      verifiedAt: new Date().toISOString(),
+    });
+    expect(await getPin(USER_A.id, USER_B.id)).toBeDefined();
+    sa.endPeer(USER_B.id);
+    sa.stop(); // reload/pagehide right after the removal
+    await flush();
+    expect(await getPin(USER_A.id, USER_B.id)).toBeUndefined();
+  });
+
+  it("an in-flight handshake cannot repopulate a stopped module", async () => {
+    const { sa, ra } = await twoParties();
+    established(ra, "gs1", USER_B);
+    sa.stop(); // before the key generation resolves
+    await flush(120);
+    expect(sa.sessions.size).toBe(0);
+    expect(sa.identity).toBeNull();
+    expect(ra.sent.some((f) => f.type === "relay.send")).toBe(false);
+  });
+
+  it("stop then boot again as another user keeps no trace of the first one", async () => {
+    const { sa, ra } = await twoParties();
+    established(ra, "gs2", USER_B);
+    await flush();
+    sa.stop();
+    const { a: next } = makePair();
+    sa.boot("/relay", () => "tok", next, "someone-else");
+    await sa.ready;
+    expect(sa.sessions.size).toBe(0);
+    expect(sa.pins.size).toBe(0);
+    expect(sa.meUserId).toBe("someone-else");
+  });
+
+  it.skip("a failed earlier wipe does not stop the next owner from loading an identity (F-R3.14)", async () => {
+    const { sa } = await twoParties();
+    sa.stop();
+    const failed = Promise.reject(new Error("wipe blocked"));
+    failed.catch(() => undefined);
+    sa.storageWork = failed; // what a blocked wipeIdentityStore leaves behind
+    const { a: next } = makePair();
+    sa.boot("/relay", () => "tok", next, "next-owner");
+    await sa.ready?.catch(() => undefined);
+    expect(sa.identity).not.toBeNull();
+  });
+});
