@@ -19,13 +19,13 @@ import (
 // built from it) and the already clamped integer in LIMIT.
 func TestPGSource_NoStringBuiltSQL(t *testing.T) {
 	files, _ := filepath.Glob("pg*.go")
-	operand := regexp.MustCompile("(?:\\+\\s*|^\\s*)([A-Za-z_][A-Za-z0-9_.]*(?:\\([^)]*\\))?)\\s*(?:\\+|$)")
+	operand := regexp.MustCompile(`(?:\+\s*|^\s*)([A-Za-z_][A-Za-z0-9_.]*(?:\([^)]*\))?)\s*(?:\+|$)`)
 	allowed := map[string]bool{"msgCols": true, "userCols": true, "reportCols": true, "base": true, "live": true, "sql": true, "strconv.Itoa(limit)": true}
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
 			continue
 		}
-		b, _ := os.ReadFile(f)
+		b, _ := os.ReadFile(f) // #nosec G304 -- glob of this package's own files
 		for i, line := range strings.Split(string(b), "\n") {
 			if strings.Contains(line, "fmt.Sprintf") {
 				t.Errorf("%s:%d formats a string, SQL must be constant: %s", f, i+1, strings.TrimSpace(line))
