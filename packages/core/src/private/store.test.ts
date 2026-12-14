@@ -5,7 +5,9 @@ import "fake-indexeddb/auto";
 import { createPinia, setActivePinia } from "pinia";
 import { describe, expect, it, vi } from "vitest";
 
+import { idbAll } from "./keys";
 import { getPin } from "./pins";
+import { createPrivateRemote } from "./remote";
 import { RelayClient, type RelayEvent } from "./relay";
 import { usePrivateStore, type PrivateSession } from "./store";
 
@@ -888,5 +890,64 @@ describe("private store — generation guards (R3.3)", () => {
     sa.boot("/relay", () => "tok", next, "next-owner");
     await sa.ready?.catch(() => undefined);
     expect(sa.identity).not.toBeNull();
+
+describe("private store — secret hygiene (R3.4)", () => {
+  async function liveConversation() {
+    const parties = await twoParties();
+    established(parties.ra, "h1", USER_B);
+    established(parties.rb, "h1", USER_A);
+    await flush();
+    await parties.sa.send("h1", "PLAINTEXT-MARKER-7f3");
+    await flush();
+    return parties;
+  }
+
+  it("a conversation leaves no plaintext or session key in IndexedDB", async () => {
+    const { sa, sb } = await liveConversation();
+    expect(sb.sessions.get("h1")?.messages[0]?.text).toBe("PLAINTEXT-MARKER-7f3");
+    const seen: string[] = [];
+    const walk = (v: unknown): void => {
+      if (typeof v === "string") seen.push(v);
+      else if (v && typeof v === "object" && !(v instanceof CryptoKey)) Object.values(v).forEach(walk);
+    };
+    for (const store of ["identity", "pins"]) (await idbAll(store)).forEach(walk);
+    expect(seen.join("\n")).not.toContain("PLAINTEXT-MARKER-7f3");
+    // the identity store holds only non-extractable key pairs
+    for (const pair of await idbAll<CryptoKeyPair>("identity")) {
+      expect(pair.privateKey.extractable).toBe(false);
+    }
+    void sa;
+  });
+
+  it("stop and burn empty even a session object a caller still references", async () => {
+    const { sa, sb } = await liveConversation();
+    const kept = sa.sessions.get("h1")!;
+    const keptB = sb.sessions.get("h1")!;
+    sb.burn("h1");
+    await flush();
+    expect(keptB.messages).toHaveLength(0);
+    expect(keptB.sessionKey).toBeNull();
+    expect(keptB.ownKeys).toBeNull();
+    sa.stop();
+    expect(kept.messages).toHaveLength(0);
+    expect(kept.sessionKey).toBeNull();
+    expect(kept.ownKeys).toBeNull();
+    expect(kept.resumeToken).toBeNull();
+    expect(sa.pendingEnvelopes.size).toBe(0);
+  });
+
+  it("an unopened view-once message carries no text across the host boundary", async () => {
+    const { sa, sb } = await liveConversation();
+    await sa.send("h1", "ONCE-ONLY-MARKER", { viewOnce: true });
+    await flush();
+    const remote = createPrivateRemote(sb);
+    let view: unknown = null;
+    const stop = remote.watchSession(USER_A.id, (v) => {
+      view = v;
+    });
+    stop();
+    const once = (view as { messages: { viewOnce: boolean; text: string }[] } | null)?.messages.find((m) => m.viewOnce);
+    expect(once?.text).toBe("");
+    expect(JSON.stringify(view)).not.toContain("ONCE-ONLY-MARKER");
   });
 });
