@@ -35,7 +35,7 @@ func TestRelay_StalledResumeDoesNotHoldGlobalLock(t *testing.T) {
 	got := make(chan struct{})
 	go func() {
 		rl.mu.Lock()
-		rl.mu.Unlock()
+		rl.mu.Unlock() //nolint:staticcheck // the acquire itself is the probe
 		close(got)
 	}()
 	select {
@@ -64,7 +64,7 @@ func TestRelay_StalledErrorReplyDoesNotHoldGlobalLock(t *testing.T) {
 	got := make(chan struct{})
 	go func() {
 		rl.mu.Lock()
-		rl.mu.Unlock()
+		rl.mu.Unlock() //nolint:staticcheck // the acquire itself is the probe
 		close(got)
 	}()
 	select {
