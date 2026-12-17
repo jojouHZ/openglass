@@ -13,12 +13,12 @@
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
-    "fake-indexeddb": "^6.2.8",
+    "fake-indexeddb": "^6.2.9",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "msw": "^3.0.8",
+    "msw": "^3.0.10",
     "pinia": "^4.1.0"
   }
 }
