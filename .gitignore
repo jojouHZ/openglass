@@ -52,6 +52,7 @@ cmd/*
 internal/*
 !internal/api/
 !internal/auth/
+!internal/ci/
 !internal/config/
 !internal/relay/
 !internal/store/
