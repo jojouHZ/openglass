@@ -10,9 +10,11 @@
   },
   "scripts": {
     "test": "vitest run",
+    "coverage": "vitest run --coverage --coverage.reporter=text-summary --coverage.reporter=json-summary",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
+    "@vitest/coverage-v8": "5.1.2",
     "fake-indexeddb": "^6.2.8",
     "typescript": "^5.9.0",
     "vitest": "^5.1.2"
