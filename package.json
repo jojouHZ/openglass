@@ -7,6 +7,7 @@
     "dev": "pnpm --filter @openglass/pwa dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
+    "coverage": "pnpm -r coverage",
     "typecheck": "pnpm -r typecheck",
     "verify:mvp-bundle": "pnpm --filter @openglass/pwa verify:mvp-bundle",
     "api:types": "openapi-typescript docs/api/public-api.openapi.yaml -o packages/core/src/api/schema.gen.ts",
