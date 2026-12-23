@@ -1,0 +1,238 @@
+[
+ {
+  "id": "G1",
+  "desc": "requireAuth: skip the live-session check",
+  "file": "internal/api/middleware.go",
+  "old": "if err != nil || !active {",
+  "new": "if err != nil || (false && !active) {",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G2",
+  "desc": "JWT: accept any HMAC method",
+  "file": "internal/auth/jwt.go",
+  "old": "}, jwt.WithValidMethods([]string{\"HS256\"}))",
+  "new": "})",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G3",
+  "desc": "listMessages: no membership check",
+  "file": "internal/api/chat_handlers.go",
+  "old": "member, err := s.chats.IsChatMember(r.Context(), chatID, uid)",
+  "new": "member, err := s.chats.IsChatMember(r.Context(), chatID, uid)\n\tmember = true",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G4",
+  "desc": "editMessage: no edit window",
+  "file": "internal/api/chat_handlers.go",
+  "old": "m.SenderID == userID(r) && time.Since(m.SentAt) > s.editWindow",
+  "new": "false",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G5",
+  "desc": "downloadAttachment: no membership check",
+  "file": "internal/api/attachment_handlers.go",
+  "old": "ok, err := s.chats.IsChatMember(r.Context(), a.ChatID, userID(r))",
+  "new": "ok, err := true, error(nil)",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G6",
+  "desc": "sendMessage: any uploader's attachment may be bound",
+  "file": "internal/api/chat_handlers.go",
+  "old": "a.UploaderID != uid",
+  "new": "false",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G7",
+  "desc": "revokeSession: no ownership check",
+  "file": "internal/api/auth_handlers.go",
+  "old": "if !owned {",
+  "new": "if false && !owned {",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G8",
+  "desc": "clientIP: believe X-Forwarded-For from anyone",
+  "file": "internal/api/ratelimit.go",
+  "old": "if !s.trusted(host) {",
+  "new": "if false {",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G9",
+  "desc": "rate limiter never denies",
+  "file": "internal/api/ratelimit.go",
+  "old": "if b.tokens < 1 {",
+  "new": "if b.tokens < -1e9 {",
+  "cmd": "go test -count=1 ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "G10",
+  "desc": "report cap raised to 500",
+  "file": "internal/store/reports.go",
+  "old": "MaxOpenReportsPerReporter = 50",
+  "new": "MaxOpenReportsPerReporter = 500",
+  "cmd": "go test -count=1 ./internal/store ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "R1",
+  "desc": "relay: strict session survives disconnect",
+  "file": "internal/relay/relay.go",
+  "old": "if s.strict {\n\t\t\tr.closeSessionLocked(s, \"peer-gone\")",
+  "new": "if false {\n\t\t\tr.closeSessionLocked(s, \"peer-gone\")",
+  "cmd": "go test -count=1 ./internal/relay",
+  "cwd": "."
+ },
+ {
+  "id": "R2",
+  "desc": "relay: resume with any token",
+  "file": "internal/relay/relay.go",
+  "old": "token == \"\" || s.resumeTok[c.userID] != token",
+  "new": "false",
+  "cmd": "go test -count=1 ./internal/relay",
+  "cwd": "."
+ },
+ {
+  "id": "R3",
+  "desc": "relay: invite a non-contact",
+  "file": "internal/relay/relay.go",
+  "old": "if err != nil || !mutual || peerID == c.userID",
+  "new": "if err != nil || (false && !mutual) || peerID == c.userID",
+  "cmd": "go test -count=1 ./internal/relay",
+  "cwd": "."
+ },
+ {
+  "id": "R4",
+  "desc": "hub: typing from a non-member",
+  "file": "internal/ws/hub.go",
+  "old": "if err != nil || !member {",
+  "new": "if err != nil || (false && !member) {",
+  "cmd": "go test -count=1 ./internal/ws ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "C1",
+  "desc": "config: demo access without dev mode",
+  "file": "internal/config/config.go",
+  "old": "case !dev:",
+  "new": "case false:",
+  "cmd": "go test -count=1 ./internal/config",
+  "cwd": "."
+ },
+ {
+  "id": "C2",
+  "desc": "config: demo code matches any address",
+  "file": "internal/config/config.go",
+  "old": "if !strings.HasSuffix(strings.ToLower(email), strings.ToLower(c.DemoEmailSuffix)) {",
+  "new": "if false {",
+  "cmd": "go test -count=1 ./internal/config ./internal/api",
+  "cwd": "."
+ },
+ {
+  "id": "P1",
+  "desc": "PG SessionActive ignores revocation",
+  "file": "internal/store/pg.go",
+  "old": "WHERE id = $1 AND revoked_at IS NULL)`",
+  "new": "WHERE id = $1)`",
+  "cmd": "go test -p 1 -count=1 ./internal/store",
+  "cwd": ".",
+  "requires_env": "OPENGLASS_TEST_PG_DSN"
+ },
+ {
+  "id": "P2",
+  "desc": "PG ConsumeInvite ignores the use counter",
+  "file": "internal/store/pg.go",
+  "old": "WHERE code = $1 AND uses_left > 0`",
+  "new": "WHERE code = $1`",
+  "cmd": "go test -p 1 -count=1 ./internal/store",
+  "cwd": ".",
+  "requires_env": "OPENGLASS_TEST_PG_DSN"
+ },
+ {
+  "id": "T1",
+  "desc": "session: every 401 starts its own refresh",
+  "file": "packages/core/src/stores/session.ts",
+  "old": "refreshing ??= this.refreshTokens()",
+  "new": "refreshing = this.refreshTokens()",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "packages/core"
+ },
+ {
+  "id": "T2",
+  "desc": "private: accept a key signed by a different identity",
+  "file": "packages/core/src/private/store.ts",
+  "old": "pin.publicKey === peerIdent &&",
+  "new": "true &&",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "packages/core"
+ },
+ {
+  "id": "T3",
+  "desc": "private: send keeps going after stop",
+  "file": "packages/core/src/private/store.ts",
+  "old": "if (generation !== this.generation || this.client !== client || this.sessions.get(sessionId) !== s || !s.sessionKey) {\n        throw new Error(\"session ended during send\");",
+  "new": "if (false) {\n        throw new Error(\"session ended during send\");",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "packages/core"
+ },
+ {
+  "id": "T4",
+  "desc": "engine: constant IV",
+  "file": "packages/core/src/private/engine.ts",
+  "old": "const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));",
+  "new": "const iv = new Uint8Array(12);",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "packages/core"
+ },
+ {
+  "id": "T5",
+  "desc": "chats: live message appended twice",
+  "file": "packages/core/src/stores/chats.ts",
+  "old": "} else if (w.atTail && !w.messages.some((m) => m.id === message.id)) {",
+  "new": "} else if (w.atTail) {",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "packages/core"
+ },
+ {
+  "id": "T6",
+  "desc": "remote: resume token crosses the host boundary",
+  "file": "packages/core/src/private/remote.ts",
+  "old": "canSend: !!s.sessionKey,",
+  "new": "canSend: !!s.sessionKey, resumeToken: s.resumeToken,",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "packages/core"
+ },
+ {
+  "id": "W1",
+  "desc": "router: protected screens open to everyone",
+  "file": "apps/pwa/src/router.ts",
+  "old": "if (to.meta.auth && !session.authed) {",
+  "new": "if (false) {",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "apps/pwa"
+ },
+ {
+  "id": "W2",
+  "desc": "private bubble: view-once always open",
+  "file": "apps/pwa/src/components/private/PrivateBubble.vue",
+  "old": "message.viewOnce && !message.fromMe && !message.read\"",
+  "new": "false\"",
+  "cmd": "pnpm exec vitest run",
+  "cwd": "apps/pwa"
+ }
+]
